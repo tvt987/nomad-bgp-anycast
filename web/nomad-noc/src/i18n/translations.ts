@@ -77,6 +77,16 @@ export interface TranslationDict {
   loadingModule: string;
   svgFallbackNotice: string;
   footerTagline: string;
+  motionPause: string;
+  motionResume: string;
+  shortcutsTrigger: string;
+  shortcutsTitle: string;
+  shortcutsClose: string;
+  shortcutTabs: string;
+  shortcutSpace: string;
+  shortcutReset: string;
+  shortcutLang: string;
+  shortcutHelp: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -157,6 +167,16 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     loadingModule: "INITIALIZING TELEMETRY MODULE...",
     svgFallbackNotice: "2D VECTOR GLOBE FALLBACK ACTIVE (WEBGL UNAVAILABLE)",
     footerTagline: "Nomad BGP Anycast Studio v3.0 // Deterministic .NET 10 + TypeScript Twin // Zero External Runtime Telemetry",
+    motionPause: "PAUSE",
+    motionResume: "PLAY",
+    shortcutsTrigger: "KEYS ?",
+    shortcutsTitle: "NOC STUDIO KEYBOARD SHORTCUTS",
+    shortcutsClose: "ESC",
+    shortcutTabs: "Switch NOC workbench tabs",
+    shortcutSpace: "Play / Pause 3D globe orbit",
+    shortcutReset: "Smooth reset 3D globe camera",
+    shortcutLang: "Toggle EN / VI language",
+    shortcutHelp: "Toggle shortcut legend",
   },
   vi: {
     brandTitle: "NOMAD BGP ANYCAST",
@@ -235,5 +255,15 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     loadingModule: "ĐANG KHỞI TẠO MÔ-ĐUN GIÁM SÁT...",
     svgFallbackNotice: "CHẾ ĐỘ BẢN ĐỒ VECTOR 2D DỰ PHÒNG (WEBGL KHÔNG KHẢ DỤNG)",
     footerTagline: "Nomad BGP Anycast Studio v3.0 // Đồng bộ .NET 10 + TypeScript Twin // Không theo dõi ngoài",
+    motionPause: "TẠM DỪNG",
+    motionResume: "CHẠY",
+    shortcutsTrigger: "PHÍM ?",
+    shortcutsTitle: "PHÍM TẮT ĐIỀU KHIỂN NOC STUDIO",
+    shortcutsClose: "ESC",
+    shortcutTabs: "Chuyển đổi 4 thẻ giám sát NOC",
+    shortcutSpace: "Chạy / Tạm dừng xoay địa cầu 3D",
+    shortcutReset: "Đặt lại góc nhìn 3D mượt",
+    shortcutLang: "Đổi ngôn ngữ EN / VI",
+    shortcutHelp: "Bật / Tắt bảng phím tắt",
   },
 };

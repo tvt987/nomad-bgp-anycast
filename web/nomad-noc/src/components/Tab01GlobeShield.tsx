@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { DEFAULT_ASPAS, DEFAULT_ROAS } from "../engine/topology";
 import type {
   HijackAttackMode,
@@ -18,6 +19,9 @@ interface Tab01GlobeShieldProps {
   drainedPops: string[];
   hijackResult: HijackSimulationResult;
   popStates: PopFailoverState[];
+  motionPaused: boolean;
+  cameraResetToken: number;
+  onToggleMotionPaused: () => void;
   onLaunchHijack: () => void;
   onEnforceRpki: () => void;
   onResetNormal: () => void;
@@ -36,6 +40,9 @@ export default function Tab01GlobeShield({
   drainedPops,
   hijackResult,
   popStates,
+  motionPaused,
+  cameraResetToken,
+  onToggleMotionPaused,
   onLaunchHijack,
   onEnforceRpki,
   onResetNormal,
@@ -43,6 +50,7 @@ export default function Tab01GlobeShield({
   onChangeAttackMode,
   onChangeCamera,
 }: Tab01GlobeShieldProps) {
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const isBlackhole = hijackActive && hijackResult.hijackedPercent > 0;
   const isShielded = hijackActive && hijackResult.hijackedPercent === 0;
 
@@ -70,6 +78,17 @@ export default function Tab01GlobeShield({
                     : t.camPolar}
                 </button>
               ))}
+              <button
+                type="button"
+                className={`cam-btn ${motionPaused ? "cam-btn-active" : ""}`}
+                onClick={onToggleMotionPaused}
+                title="Space"
+              >
+                {motionPaused ? t.motionResume : t.motionPause}
+              </button>
+              <span ref={fpsPillRef} className="mono-chip chip-fps" aria-label="Live Frame Rate">
+                60 FPS | 16.7ms
+              </span>
             </div>
           </div>
 
@@ -82,6 +101,9 @@ export default function Tab01GlobeShield({
               cameraPreset={cameraPreset}
               hijackResult={hijackResult}
               svgFallbackNotice={t.svgFallbackNotice}
+              motionPaused={motionPaused}
+              cameraResetToken={cameraResetToken}
+              fpsPillRef={fpsPillRef}
             />
             <div className="globe-hud-overlay">
               <span

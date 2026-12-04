@@ -1,7 +1,8 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { simulateAnycastFailover } from "./engine/anycastFailover";
 import { simulateBgpHijack } from "./engine/rpkiHijack";
 import type { HijackAttackMode } from "./engine/types";
+import { resolveStudioShortcut } from "./engine/wave9Runtime";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
 import type { CameraPreset } from "./components/BgpGlobe3D";
 
@@ -26,8 +27,36 @@ export default function App() {
   const [drainedPops, setDrainedPops] = useState<string[]>([]);
   const [prepends, setPrepends] = useState<Record<string, number>>({});
   const [trafficMultiplier, setTrafficMultiplier] = useState(1.0);
+  const [motionPaused, setMotionPaused] = useState(false);
+  const [cameraResetToken, setCameraResetToken] = useState(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    const tabIds: readonly WorkbenchTab[] = ["tab01", "tab02", "tab03", "tab04"];
+    const onKeyDown = (e: KeyboardEvent) => {
+      const action = resolveStudioShortcut(e);
+      if (!action) return;
+      if (action.type === "tab") {
+        setActiveTab(tabIds[action.index]);
+      } else if (action.type === "togglePause") {
+        e.preventDefault();
+        setMotionPaused((prev) => !prev);
+      } else if (action.type === "resetCamera") {
+        setCameraPreset("GLOBAL");
+        setCameraResetToken((prev) => prev + 1);
+      } else if (action.type === "toggleLang") {
+        setLang((prev) => (prev === "en" ? "vi" : "en"));
+      } else if (action.type === "toggleHelp") {
+        setShortcutsOpen((prev) => !prev);
+      } else if (action.type === "closeHelp") {
+        setShortcutsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const hijackResult = useMemo(
     () =>
@@ -119,6 +148,16 @@ export default function App() {
         </div>
 
         <div className="header-actions">
+          <button
+            type="button"
+            className={`shortcut-trigger ${shortcutsOpen ? "active" : ""}`}
+            onClick={() => setShortcutsOpen((prev) => !prev)}
+            aria-expanded={shortcutsOpen}
+            aria-label={t.shortcutsTitle}
+            title="?"
+          >
+            {t.shortcutsTrigger}
+          </button>
           <button
             type="button"
             className="lang-toggle-btn"
@@ -235,6 +274,9 @@ export default function App() {
               drainedPops={drainedPops}
               hijackResult={hijackResult}
               popStates={failoverResult.popStates}
+              motionPaused={motionPaused}
+              cameraResetToken={cameraResetToken}
+              onToggleMotionPaused={() => setMotionPaused((prev) => !prev)}
               onLaunchHijack={handleLaunchHijack}
               onEnforceRpki={handleEnforceRpki}
               onResetNormal={handleResetNormal}
@@ -277,6 +319,43 @@ export default function App() {
       <footer className="noc-footer">
         <span>{t.footerTagline}</span>
       </footer>
+
+      {shortcutsOpen && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcutsTitle}>
+          <div className="shortcut-popover-head">
+            <span className="shortcut-popover-title">{t.shortcutsTitle}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShortcutsOpen(false)}
+            >
+              {t.shortcutsClose}
+            </button>
+          </div>
+          <div className="shortcut-list">
+            <div className="shortcut-row">
+              <span>{t.shortcutTabs}</span>
+              <kbd className="kbd-chip">1-4</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutSpace}</span>
+              <kbd className="kbd-chip">Space</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutReset}</span>
+              <kbd className="kbd-chip">R</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutLang}</span>
+              <kbd className="kbd-chip">L</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutHelp}</span>
+              <kbd className="kbd-chip">?</kbd>
+            </div>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { BACKBONE_LINKS, DEFAULT_ROGUE_AS, GLOBAL_POPS } from "../engine/topology";
 import type { HijackSimulationResult } from "../engine/types";
+import { formatFpsTelemetry } from "../engine/wave9Runtime";
 
 export type CameraPreset = "GLOBAL" | "HIJACK_AS" | "POLAR";
 
@@ -13,6 +14,9 @@ interface BgpGlobe3DProps {
   cameraPreset: CameraPreset;
   hijackResult: HijackSimulationResult;
   svgFallbackNotice: string;
+  motionPaused: boolean;
+  cameraResetToken: number;
+  fpsPillRef?: RefObject<HTMLSpanElement | null>;
 }
 
 const EARTH_RADIUS = 1.95;
@@ -189,6 +193,9 @@ export function BgpGlobe3D({
   cameraPreset,
   hijackResult,
   svgFallbackNotice,
+  motionPaused,
+  cameraResetToken,
+  fpsPillRef,
 }: BgpGlobe3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -200,6 +207,8 @@ export function BgpGlobe3D({
     hijackedPercent: hijackResult.hijackedPercent,
     drainedSet: new Set(drainedPops),
     cameraPreset,
+    motionPaused,
+    cameraResetToken,
   });
 
   stateRef.current = {
@@ -209,6 +218,8 @@ export function BgpGlobe3D({
     hijackedPercent: hijackResult.hijackedPercent,
     drainedSet: new Set(drainedPops),
     cameraPreset,
+    motionPaused,
+    cameraResetToken,
   };
 
   useEffect(() => {
@@ -507,20 +518,63 @@ export function BgpGlobe3D({
       if (!renderer || !container) return;
       const w = Math.max(container.clientWidth, 300);
       const h = Math.max(container.clientHeight, 340);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
     window.addEventListener("resize", onResize);
 
-    const targetCamPos = new THREE.Vector3(0.25, 1.85, 5.95);
-    let animId = 0;
-    const clock = new THREE.Clock();
+    const reducedMotionQuery =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener("change", onReducedMotionChange);
 
-    const animate = () => {
+    const targetCamPos = new THREE.Vector3(0.25, 1.85, 5.95);
+    let lastResetToken = stateRef.current.cameraResetToken;
+    let isPageHidden = typeof document !== "undefined" ? document.hidden : false;
+    let isInViewport = true;
+    let animId = 0;
+    let lastFrameTime = performance.now();
+    let simElapsed = 0;
+    let fpsWindowStart = lastFrameTime;
+    let fpsFrames = 0;
+    let fpsFrameMsSum = 0;
+
+    const shouldRunLoop = () => !isPageHidden && isInViewport;
+
+    const stopLoop = () => {
+      if (animId !== 0) {
+        window.cancelAnimationFrame(animId);
+        animId = 0;
+      }
+    };
+
+    const animate = (now: number) => {
+      if (!shouldRunLoop()) {
+        animId = 0;
+        return;
+      }
       animId = window.requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
+      const rawMs = Math.max(0, now - lastFrameTime);
+      const dt = Math.min(Math.max(0, (now - lastFrameTime) / 1000), 0.05);
+      lastFrameTime = now;
+
       const s = stateRef.current;
+      if (s.cameraResetToken !== lastResetToken) {
+        lastResetToken = s.cameraResetToken;
+        userYawOffset = -2.18;
+      }
+
+      if (!s.motionPaused && !prefersReducedMotion) {
+        simElapsed += dt;
+      }
+      const t = simElapsed;
 
       const isActiveBlackhole = s.hijackActive && s.hijackedPercent > 0;
       const isShielded = s.hijackActive && s.hijackedPercent === 0;
@@ -532,15 +586,17 @@ export function BgpGlobe3D({
       } else {
         targetCamPos.set(0.25, 1.85, 5.95);
       }
-      camera.position.lerp(targetCamPos, 0.09);
+      const camLerp = prefersReducedMotion ? 1 : 1 - Math.exp(-5.5 * dt);
+      camera.position.lerp(targetCamPos, camLerp);
       camera.lookAt(0, 0.12, 0);
 
       if (!dragging) {
         if (s.cameraPreset === "HIJACK_AS") {
           // Exact rotation bringing AS64512 (28.86E) + FRA/AMS/LON dead-center toward +Z camera
-          globeGroup.rotation.y += (-2.08 - globeGroup.rotation.y) * 0.1;
+          globeGroup.rotation.y += (-2.08 - globeGroup.rotation.y) * camLerp;
         } else {
-          globeGroup.rotation.y = userYawOffset + t * 0.1;
+          const targetYaw = userYawOffset + t * 0.1;
+          globeGroup.rotation.y += (targetYaw - globeGroup.rotation.y) * camLerp;
         }
       } else {
         globeGroup.rotation.y = userYawOffset;
@@ -564,7 +620,7 @@ export function BgpGlobe3D({
       if (isActiveBlackhole) {
         rogueMat.color.setHex(0xef4444);
         rogueMat.emissive.setHex(0xdc2626);
-        const pulseScale = 1.05 + Math.sin(t * 7.0) * 0.45;
+        const pulseScale = prefersReducedMotion ? 1.15 : 1.05 + Math.sin(t * 7.0) * 0.45;
         rogueShockRing.scale.set(pulseScale, pulseScale, 1);
         rogueRingMat.color.setHex(0xef4444);
         rogueRingMat.opacity = 0.92;
@@ -586,7 +642,7 @@ export function BgpGlobe3D({
         arc.tubeMat.color.setHex(isActiveBlackhole ? 0x475569 : 0x10b981);
         arc.tubeMat.opacity = isActiveBlackhole ? 0.25 : 0.86;
         arc.pulseMat.color.setHex(isActiveBlackhole ? 0xf59e0b : 0x38bdf8);
-        const u = (t * arc.speed + arc.phase) % 1;
+        const u = (((t * arc.speed + arc.phase) % 1) + 1) % 1;
         arc.pulse.position.copy(arc.curve.getPoint(u));
       }
 
@@ -596,29 +652,114 @@ export function BgpGlobe3D({
         arc.pulse.visible = isActiveBlackhole;
         arc.pulseMat.opacity = isActiveBlackhole ? 1.0 : 0.0;
         if (isActiveBlackhole) {
-          const u = (t * arc.speed + arc.phase) % 1;
+          const u = (((t * arc.speed + arc.phase) % 1) + 1) % 1;
           arc.pulse.position.copy(arc.curve.getPoint(u));
         }
       }
 
       renderer?.render(scene, camera);
+
+      // Throttled 500ms Live FPS / Frame-Time telemetry pill (zero 60Hz React re-renders)
+      fpsFrames += 1;
+      fpsFrameMsSum += rawMs;
+      const elapsedWindow = now - fpsWindowStart;
+      if (elapsedWindow >= 500 && fpsPillRef?.current) {
+        const fps = (fpsFrames * 1000) / Math.max(elapsedWindow, 1);
+        const avgMs = fpsFrameMsSum / Math.max(fpsFrames, 1);
+        const mode = prefersReducedMotion ? "reduced" : s.motionPaused ? "paused" : "live";
+        fpsPillRef.current.textContent = formatFpsTelemetry(fps, avgMs, mode);
+        fpsWindowStart = now;
+        fpsFrames = 0;
+        fpsFrameMsSum = 0;
+      }
     };
 
-    animate();
+    const startLoop = () => {
+      if (animId !== 0 || !shouldRunLoop()) return;
+      lastFrameTime = performance.now();
+      fpsWindowStart = lastFrameTime;
+      fpsFrames = 0;
+      fpsFrameMsSum = 0;
+      animId = window.requestAnimationFrame(animate);
+    };
+
+    const handleVisibilityChange = () => {
+      isPageHidden = document.hidden;
+      if (isPageHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const intersectionObserver =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              isInViewport = entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.05);
+              if (isInViewport) {
+                startLoop();
+              } else {
+                stopLoop();
+              }
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
+
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(animId);
+      stopLoop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener("change", onReducedMotionChange);
       domEl.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("resize", onResize);
+
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.Points ||
+          obj instanceof THREE.Sprite
+        ) {
+          if ("geometry" in obj && obj.geometry && !disposedGeos.has(obj.geometry)) {
+            disposedGeos.add(obj.geometry);
+            obj.geometry.dispose();
+          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mat of mats) {
+            if (!mat || disposedMats.has(mat)) continue;
+            disposedMats.add(mat);
+            for (const val of Object.values(mat)) {
+              if (val instanceof THREE.Texture) {
+                val.dispose();
+              }
+            }
+            mat.dispose();
+          }
+        }
+      });
       for (const item of disposables) {
-        item.dispose();
+        if (
+          !(item instanceof THREE.BufferGeometry && disposedGeos.has(item)) &&
+          !(item instanceof THREE.Material && disposedMats.has(item))
+        ) {
+          item.dispose();
+        }
       }
+      renderer?.renderLists?.dispose();
       renderer?.dispose();
       container.replaceChildren();
     };
-  }, []);
+  }, [fpsPillRef]);
 
   if (webglFailed) {
     return (
