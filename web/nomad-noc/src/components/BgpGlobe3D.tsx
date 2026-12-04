@@ -15,7 +15,7 @@ interface BgpGlobe3DProps {
   svgFallbackNotice: string;
 }
 
-const EARTH_RADIUS = 2.0;
+const EARTH_RADIUS = 1.95;
 
 function latLonToVec3(lat: number, lon: number, radius: number): THREE.Vector3 {
   const phi = (90 - lat) * (Math.PI / 180);
@@ -32,16 +32,16 @@ function createLabelSprite(text: string, colorHex: string): THREE.Sprite {
   canvas.height = 72;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "rgba(7, 11, 18, 0.86)";
+    ctx.fillStyle = "rgba(7, 11, 18, 0.90)";
     ctx.strokeStyle = colorHex;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.roundRect(8, 10, 240, 52, 10);
+    ctx.roundRect(10, 10, 236, 52, 10);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = colorHex;
-    ctx.font = "700 26px JetBrains Mono, monospace";
+    ctx.font = "700 28px JetBrains Mono, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, 128, 37);
@@ -50,20 +50,19 @@ function createLabelSprite(text: string, colorHex: string): THREE.Sprite {
   texture.needsUpdate = true;
   const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(material);
-  sprite.scale.set(0.62, 0.18, 1);
+  sprite.scale.set(0.48, 0.14, 1);
   return sprite;
 }
 
 function isApproximateLand(lat: number, lon: number): boolean {
-  // Coarse deterministic continent bounding envelopes for procedural NOC globe point cloud
   const boxes: Array<[number, number, number, number]> = [
-    [15, 70, -135, -55], // North America
-    [-52, 12, -80, -35], // South America
-    [36, 70, -10, 42], // Europe
-    [-34, 35, -17, 50], // Africa
-    [8, 68, 42, 145], // Asia
-    [-10, 22, 95, 140], // SE Asia / Maritime
-    [-40, -12, 113, 154], // Australia
+    [15, 70, -135, -55],
+    [-52, 12, -80, -35],
+    [36, 70, -10, 42],
+    [-34, 35, -17, 50],
+    [8, 68, 42, 145],
+    [-10, 22, 95, 140],
+    [-40, -12, 113, 154],
   ];
   return boxes.some(
     ([minLat, maxLat, minLon, maxLon]) =>
@@ -218,7 +217,11 @@ export function BgpGlobe3D({
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
     } catch {
       setWebglFailed(true);
       return;
@@ -240,48 +243,47 @@ export function BgpGlobe3D({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(0.6, 1.8, 5.4);
+    camera.position.set(0.25, 1.85, 5.95);
 
-    // Ambient and directional NOC studio lighting
-    scene.add(new THREE.AmbientLight(0x88bbee, 0.9));
-    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.4);
+    scene.add(new THREE.AmbientLight(0x99ccff, 0.95));
+    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.5);
     keyLight.position.set(6, 5, 6);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x10b981, 0.8);
+    const rimLight = new THREE.DirectionalLight(0x10b981, 0.9);
     rimLight.position.set(-6, -3, -5);
     scene.add(rimLight);
 
     const globeGroup = new THREE.Group();
+    // Initial yaw focuses Europe + APAC + Atlantic arc corridor cleanly
+    globeGroup.rotation.y = -2.18;
     scene.add(globeGroup);
 
     const disposables: Array<{ dispose: () => void }> = [];
 
-    // Core dark midnight sphere
+    // Core midnight globe sphere
     const coreGeo = new THREE.SphereGeometry(EARTH_RADIUS * 0.985, 48, 36);
     const coreMat = new THREE.MeshPhongMaterial({
       color: 0x091322,
-      emissive: 0x040914,
-      shininess: 22,
+      emissive: 0x050b16,
+      shininess: 26,
       transparent: true,
-      opacity: 0.96,
+      opacity: 0.97,
     });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    globeGroup.add(coreMesh);
+    globeGroup.add(new THREE.Mesh(coreGeo, coreMat));
     disposables.push(coreGeo, coreMat);
 
-    // Wireframe lat/lon graticule sphere
+    // Wireframe lat/lon graticule
     const wireGeo = new THREE.SphereGeometry(EARTH_RADIUS, 28, 18);
     const wireMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       wireframe: true,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.17,
     });
-    const wireMesh = new THREE.Mesh(wireGeo, wireMat);
-    globeGroup.add(wireMesh);
+    globeGroup.add(new THREE.Mesh(wireGeo, wireMat));
     disposables.push(wireGeo, wireMat);
 
-    // Procedural continent land-dot matrix
+    // Procedural continent point-cloud
     const landCoords: number[] = [];
     for (let lat = -60; lat <= 72; lat += 4) {
       for (let lon = -180; lon < 180; lon += 4) {
@@ -297,18 +299,18 @@ export function BgpGlobe3D({
       color: 0x38bdf8,
       size: 0.032,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.48,
     });
     globeGroup.add(new THREE.Points(landGeo, landMat));
     disposables.push(landGeo, landMat);
 
     // Outer orbital telemetry ring
-    const ringGeo = new THREE.RingGeometry(EARTH_RADIUS * 1.18, EARTH_RADIUS * 1.195, 96);
+    const ringGeo = new THREE.RingGeometry(EARTH_RADIUS * 1.17, EARTH_RADIUS * 1.185, 96);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.24,
     });
     const orbitRing = new THREE.Mesh(ringGeo, ringMat);
     orbitRing.rotation.x = Math.PI / 2.25;
@@ -323,14 +325,14 @@ export function BgpGlobe3D({
       const surfacePos = latLonToVec3(pop.latitude, pop.longitude, EARTH_RADIUS);
       popVecMap.set(pop.code, surfacePos);
 
-      const heightScale = 0.24 + (pop.baselineTrafficGbps / 320) * 0.26;
-      const monoGeo = new THREE.CylinderGeometry(0.032, 0.052, heightScale, 6);
+      const heightScale = 0.22 + (pop.baselineTrafficGbps / 320) * 0.22;
+      const monoGeo = new THREE.CylinderGeometry(0.03, 0.048, heightScale, 6);
       const monoMat = new THREE.MeshStandardMaterial({
         color: 0x10b981,
         emissive: 0x059669,
-        emissiveIntensity: 0.85,
+        emissiveIntensity: 0.9,
         metalness: 0.3,
-        roughness: 0.25,
+        roughness: 0.22,
       });
       const monolith = new THREE.Mesh(monoGeo, monoMat);
       const normal = surfacePos.clone().normalize();
@@ -340,13 +342,12 @@ export function BgpGlobe3D({
       popMaterials.set(pop.code, monoMat);
       disposables.push(monoGeo, monoMat);
 
-      // Base halo ring
-      const baseGeo = new THREE.RingGeometry(0.055, 0.088, 24);
+      const baseGeo = new THREE.RingGeometry(0.052, 0.084, 24);
       const baseMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.72,
       });
       const baseRing = new THREE.Mesh(baseGeo, baseMat);
       baseRing.position.copy(normal.clone().multiplyScalar(EARTH_RADIUS + 0.015));
@@ -354,9 +355,8 @@ export function BgpGlobe3D({
       globeGroup.add(baseRing);
       disposables.push(baseGeo, baseMat);
 
-      // Monospace sprite label
       const label = createLabelSprite(pop.code, "#38BDF8");
-      label.position.copy(normal.clone().multiplyScalar(EARTH_RADIUS + heightScale + 0.16));
+      label.position.copy(normal.clone().multiplyScalar(EARTH_RADIUS + heightScale + 0.14));
       globeGroup.add(label);
       disposables.push(label.material, label.material.map!);
     }
@@ -376,12 +376,12 @@ export function BgpGlobe3D({
     globeGroup.add(rogueBeacon);
     disposables.push(rogueGeo, rogueMat);
 
-    const rogueRingGeo = new THREE.RingGeometry(0.11, 0.16, 32);
+    const rogueRingGeo = new THREE.RingGeometry(0.11, 0.165, 32);
     const rogueRingMat = new THREE.MeshBasicMaterial({
       color: 0xef4444,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
     });
     const rogueShockRing = new THREE.Mesh(rogueRingGeo, rogueRingMat);
     rogueShockRing.position.copy(rogueNormal.clone().multiplyScalar(EARTH_RADIUS + 0.02));
@@ -390,14 +390,15 @@ export function BgpGlobe3D({
     disposables.push(rogueRingGeo, rogueRingMat);
 
     const rogueLabel = createLabelSprite("AS64512", "#EF4444");
-    rogueLabel.position.copy(rogueNormal.clone().multiplyScalar(EARTH_RADIUS + 0.50));
+    rogueLabel.position.copy(rogueNormal.clone().multiplyScalar(EARTH_RADIUS + 0.46));
     globeGroup.add(rogueLabel);
     disposables.push(rogueLabel.material, rogueLabel.material.map!);
 
-    // Legitimate Backbone Arcs + Animated Packet Pulses
+    // Luminous 3D TubeGeometry BGP Route Arcs + Packet Pulses
     interface AnimatedArc {
       curve: THREE.QuadraticBezierCurve3;
-      lineMat: THREE.LineBasicMaterial;
+      tubeMat: THREE.MeshBasicMaterial;
+      tubeMesh: THREE.Mesh;
       pulse: THREE.Mesh;
       pulseMat: THREE.MeshBasicMaterial;
       speed: number;
@@ -405,7 +406,7 @@ export function BgpGlobe3D({
     }
 
     const backboneArcs: AnimatedArc[] = [];
-    const pulseGeo = new THREE.SphereGeometry(0.036, 10, 10);
+    const pulseGeo = new THREE.SphereGeometry(0.042, 10, 10);
     disposables.push(pulseGeo);
 
     BACKBONE_LINKS.forEach((link, idx) => {
@@ -413,19 +414,18 @@ export function BgpGlobe3D({
       const end = popVecMap.get(link.targetPop)!;
       const mid = start.clone().add(end).multiplyScalar(0.5);
       const dist = start.distanceTo(end);
-      mid.normalize().multiplyScalar(EARTH_RADIUS + 0.25 + dist * 0.22);
+      mid.normalize().multiplyScalar(EARTH_RADIUS + 0.28 + dist * 0.22);
 
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      const pts = curve.getPoints(36);
-      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-      const lineMat = new THREE.LineBasicMaterial({
+      const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.011, 6, false);
+      const tubeMat = new THREE.MeshBasicMaterial({
         color: 0x10b981,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.82,
       });
-      const line = new THREE.Line(lineGeo, lineMat);
-      globeGroup.add(line);
-      disposables.push(lineGeo, lineMat);
+      const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+      globeGroup.add(tubeMesh);
+      disposables.push(tubeGeo, tubeMat);
 
       const pulseMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
       const pulse = new THREE.Mesh(pulseGeo, pulseMat);
@@ -434,7 +434,8 @@ export function BgpGlobe3D({
 
       backboneArcs.push({
         curve,
-        lineMat,
+        tubeMat,
+        tubeMesh,
         pulse,
         pulseMat,
         speed: 0.22 + (idx % 4) * 0.05,
@@ -442,46 +443,47 @@ export function BgpGlobe3D({
       });
     });
 
-    // Rogue Hijack Siphon Arcs (PoPs -> Rogue AS64512)
+    // Rogue Hijack Crimson Siphon Tube Arcs (8 PoPs -> Rogue AS64512)
     const hijackArcs: AnimatedArc[] = [];
     GLOBAL_POPS.forEach((pop, idx) => {
       const start = popVecMap.get(pop.code)!;
       const end = rogueSurface.clone();
       const mid = start.clone().add(end).multiplyScalar(0.5);
       const dist = start.distanceTo(end);
-      mid.normalize().multiplyScalar(EARTH_RADIUS + 0.35 + dist * 0.26);
+      mid.normalize().multiplyScalar(EARTH_RADIUS + 0.34 + dist * 0.25);
 
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      const pts = curve.getPoints(36);
-      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-      const lineMat = new THREE.LineBasicMaterial({
+      const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.015, 6, false);
+      const tubeMat = new THREE.MeshBasicMaterial({
         color: 0xef4444,
         transparent: true,
         opacity: 0.0,
       });
-      const line = new THREE.Line(lineGeo, lineMat);
-      globeGroup.add(line);
-      disposables.push(lineGeo, lineMat);
+      const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+      tubeMesh.visible = false;
+      globeGroup.add(tubeMesh);
+      disposables.push(tubeGeo, tubeMat);
 
-      const pulseMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.0 });
+      const pulseMat = new THREE.MeshBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: 0.0 });
       const pulse = new THREE.Mesh(pulseGeo, pulseMat);
+      pulse.visible = false;
       globeGroup.add(pulse);
       disposables.push(pulseMat);
 
       hijackArcs.push({
         curve,
-        lineMat,
+        tubeMat,
+        tubeMesh,
         pulse,
         pulseMat,
-        speed: 0.42 + (idx % 3) * 0.07,
+        speed: 0.44 + (idx % 3) * 0.07,
         phase: idx * 0.13,
       });
     });
 
-    // Interactive pointer drag rotation
     let dragging = false;
     let prevX = 0;
-    let userYawOffset = -0.35;
+    let userYawOffset = -2.18;
 
     const onPointerDown = (e: PointerEvent) => {
       dragging = true;
@@ -511,7 +513,7 @@ export function BgpGlobe3D({
     };
     window.addEventListener("resize", onResize);
 
-    const targetCamPos = new THREE.Vector3(0.6, 1.8, 5.4);
+    const targetCamPos = new THREE.Vector3(0.25, 1.85, 5.95);
     let animId = 0;
     const clock = new THREE.Clock();
 
@@ -523,29 +525,27 @@ export function BgpGlobe3D({
       const isActiveBlackhole = s.hijackActive && s.hijackedPercent > 0;
       const isShielded = s.hijackActive && s.hijackedPercent === 0;
 
-      // Camera presets interpolation
       if (s.cameraPreset === "POLAR") {
-        targetCamPos.set(0.05, 5.35, 1.15);
+        targetCamPos.set(0.05, 5.75, 1.35);
       } else if (s.cameraPreset === "HIJACK_AS") {
-        targetCamPos.set(-1.35, 2.35, 3.65);
+        targetCamPos.set(0.0, 2.25, 5.45);
       } else {
-        targetCamPos.set(0.4, 1.65, 5.35);
+        targetCamPos.set(0.25, 1.85, 5.95);
       }
-      camera.position.lerp(targetCamPos, 0.06);
-      camera.lookAt(0, 0, 0);
+      camera.position.lerp(targetCamPos, 0.09);
+      camera.lookAt(0, 0.12, 0);
 
-      // Slow Earth rotation when in GLOBAL or POLAR; focus EMEA when HIJACK_AS
       if (!dragging) {
         if (s.cameraPreset === "HIJACK_AS") {
-          globeGroup.rotation.y += (-1.25 - globeGroup.rotation.y) * 0.05;
+          // Exact rotation bringing AS64512 (28.86E) + FRA/AMS/LON dead-center toward +Z camera
+          globeGroup.rotation.y += (-2.08 - globeGroup.rotation.y) * 0.1;
         } else {
-          globeGroup.rotation.y = userYawOffset + t * 0.11;
+          globeGroup.rotation.y = userYawOffset + t * 0.1;
         }
       } else {
         globeGroup.rotation.y = userYawOffset;
       }
 
-      // Update PoP monolith colors
       for (const pop of GLOBAL_POPS) {
         const mat = popMaterials.get(pop.code);
         if (!mat) continue;
@@ -561,42 +561,40 @@ export function BgpGlobe3D({
         }
       }
 
-      // Rogue beacon pulse
       if (isActiveBlackhole) {
         rogueMat.color.setHex(0xef4444);
         rogueMat.emissive.setHex(0xdc2626);
-        const pulseScale = 1.0 + Math.sin(t * 7.0) * 0.45;
+        const pulseScale = 1.05 + Math.sin(t * 7.0) * 0.45;
         rogueShockRing.scale.set(pulseScale, pulseScale, 1);
         rogueRingMat.color.setHex(0xef4444);
-        rogueRingMat.opacity = 0.85;
+        rogueRingMat.opacity = 0.92;
       } else if (isShielded) {
         rogueMat.color.setHex(0x64748b);
         rogueMat.emissive.setHex(0x1e293b);
-        rogueShockRing.scale.set(1.15, 1.15, 1);
+        rogueShockRing.scale.set(1.18, 1.18, 1);
         rogueRingMat.color.setHex(0x10b981);
-        rogueRingMat.opacity = 0.55;
+        rogueRingMat.opacity = 0.65;
       } else {
         rogueMat.color.setHex(0xf59e0b);
         rogueMat.emissive.setHex(0x78350f);
         rogueShockRing.scale.set(0.95, 0.95, 1);
         rogueRingMat.color.setHex(0xf59e0b);
-        rogueRingMat.opacity = 0.35;
+        rogueRingMat.opacity = 0.38;
       }
 
-      // Backbone arc visuals
       for (const arc of backboneArcs) {
-        arc.lineMat.color.setHex(isActiveBlackhole ? 0x64748b : 0x10b981);
-        arc.lineMat.opacity = isActiveBlackhole ? 0.25 : 0.85;
+        arc.tubeMat.color.setHex(isActiveBlackhole ? 0x475569 : 0x10b981);
+        arc.tubeMat.opacity = isActiveBlackhole ? 0.25 : 0.86;
         arc.pulseMat.color.setHex(isActiveBlackhole ? 0xf59e0b : 0x38bdf8);
         const u = (t * arc.speed + arc.phase) % 1;
         arc.pulse.position.copy(arc.curve.getPoint(u));
       }
 
-      // Hijack crimson arcs
       for (const arc of hijackArcs) {
-        arc.lineMat.opacity = isActiveBlackhole ? 0.9 : 0.0;
-        arc.pulseMat.opacity = isActiveBlackhole ? 1.0 : 0.0;
+        arc.tubeMesh.visible = isActiveBlackhole;
+        arc.tubeMat.opacity = isActiveBlackhole ? 0.92 : 0.0;
         arc.pulse.visible = isActiveBlackhole;
+        arc.pulseMat.opacity = isActiveBlackhole ? 1.0 : 0.0;
         if (isActiveBlackhole) {
           const u = (t * arc.speed + arc.phase) % 1;
           arc.pulse.position.copy(arc.curve.getPoint(u));

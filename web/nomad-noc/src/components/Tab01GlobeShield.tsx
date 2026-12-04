@@ -169,6 +169,7 @@ export default function Tab01GlobeShield({
           </label>
 
           <div className="rov-diagnostic-box">
+            <span className="field-label">THREAT VECTOR: AS64512 -&gt; 203.0.113.0/24</span>
             <div className="diag-line">
               <span>RPKI ROA CHECK</span>
               <strong
