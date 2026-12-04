@@ -1,0 +1,18 @@
+services:
+  bgp-engine-dotnet:
+    build:
+      context: ./services/bgp-engine-dotnet
+      dockerfile: Dockerfile
+    image: nomad-bgp-engine:3.0.0
+    container_name: nomad-bgp-engine
+    ports:
+      - "5146:5146"
+    environment:
+      ASPNETCORE_URLS: "http://+:5146"
+      ASPNETCORE_ENVIRONMENT: "Production"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5146/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

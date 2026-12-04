@@ -1,0 +1,377 @@
+openapi: 3.1.0
+info:
+  title: Nomad BGP Anycast & RPKI Hijack Shield API
+  version: 3.0.0
+  description: >
+    Deterministic RFC 4271 BGP Best-Path Selection Engine, RPKI ROA Route Origin Validation
+    (RFC 6811) + ASPA Path Verification Hijack Simulator, Global Anycast PoP Failover &
+    AS-Path Prepending Traffic Engineering Engine, and FRRouting/BIRD2 Config Exporter.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/nomad-bgp-anycast
+servers:
+  - url: http://localhost:5146
+    description: Local .NET 10 BGP Engine
+paths:
+  /health:
+    get:
+      summary: Service health and topology summary
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, pops]
+                properties:
+                  status:
+                    type: string
+                  service:
+                    type: string
+                  version:
+                    type: string
+                  pops:
+                    type: integer
+                  roas:
+                    type: integer
+                  aspas:
+                    type: integer
+                  rfc:
+                    type: string
+  /api/v1/topology:
+    get:
+      summary: Retrieve 8-PoP Tier-1 IXP Internet Graph, ROAs, and ASPAs
+      operationId: getTopology
+      responses:
+        "200":
+          description: Global Tier-1 Internet Graph payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pops:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PopNode"
+                  links:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BackboneLink"
+  /api/v1/bgp/best-path:
+    post:
+      summary: Execute RFC 4271 8-step BGP best-path selection with optional RPKI ROV & ASPA filtering
+      operationId: evaluateBestPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BestPathRequest"
+      responses:
+        "200":
+          description: Deterministic RFC 4271 decision trace and selected route
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BestPathResult"
+        "400":
+          description: Invalid prefix or malformed Router ID
+  /api/v1/bgp/simulate-hijack:
+    post:
+      summary: Simulate rogue /24 BGP prefix hijack (AS64512) with or without RPKI ROV and ASPA
+      operationId: simulateHijack
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HijackSimulationRequest"
+      responses:
+        "200":
+          description: Global and per-PoP hijack impact telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HijackSimulationResult"
+        "400":
+          description: Invalid IPv4 CIDR prefix
+  /api/v1/anycast/failover:
+    post:
+      summary: Simulate Anycast PoP drain and AS-path prepending traffic reallocation
+      operationId: simulateAnycastFailover
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnycastFailoverRequest"
+      responses:
+        "200":
+          description: Reallocated PoP load, capacity utilization, and RTT delta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnycastFailoverResult"
+        "400":
+          description: Attempted to drain all 8 global PoPs simultaneously
+  /api/v1/bgp/export-frr:
+    post:
+      summary: Export syntax-valid FRRouting bgpd.conf, BIRD 2 bird.conf, and RPKI ROA JSON
+      operationId: exportRouterConfigs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouterConfigExportRequest"
+      responses:
+        "200":
+          description: Exported router configuration bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouterConfigExportResult"
+components:
+  schemas:
+    PopNode:
+      type: object
+      required: [code, city, region, primaryIxp, latitude, longitude, routerId, localAsn, baselineTrafficGbps, capacityGbps, baselineRttMs]
+      properties:
+        code:
+          type: string
+        city:
+          type: string
+        region:
+          type: string
+        primaryIxp:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        routerId:
+          type: string
+        localAsn:
+          type: integer
+        baselineTrafficGbps:
+          type: number
+        capacityGbps:
+          type: number
+        baselineRttMs:
+          type: number
+    BackboneLink:
+      type: object
+      required: [sourcePop, targetPop, rttMs, capacityGbps]
+      properties:
+        sourcePop:
+          type: string
+        targetPop:
+          type: string
+        rttMs:
+          type: number
+        capacityGbps:
+          type: number
+    BgpRouteCandidate:
+      type: object
+      required: [routeId, popCode, prefix, nextHop, weight, localPref, asPath, origin, med, peerType, igpMetric, routerId]
+      properties:
+        routeId:
+          type: string
+        popCode:
+          type: string
+        prefix:
+          type: string
+        nextHop:
+          type: string
+        weight:
+          type: integer
+        localPref:
+          type: integer
+        asPath:
+          type: array
+          items:
+            type: integer
+        origin:
+          type: string
+          enum: [Igp, Egp, Incomplete]
+        med:
+          type: integer
+        peerType:
+          type: string
+          enum: [Ebgp, Ibgp]
+        igpMetric:
+          type: integer
+        routerId:
+          type: string
+    BestPathRequest:
+      type: object
+      required: [prefix, candidates]
+      properties:
+        prefix:
+          type: string
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/BgpRouteCandidate"
+        enforceRpkiRov:
+          type: boolean
+          default: true
+        enforceAspa:
+          type: boolean
+          default: true
+        alwaysCompareMed:
+          type: boolean
+          default: true
+    BestPathResult:
+      type: object
+      required: [prefix, decidingCriterion, steps, evaluatedCandidates, validCandidateCount, rejectedByRpkiCount]
+      properties:
+        prefix:
+          type: string
+        selectedRoute:
+          anyOf:
+            - $ref: "#/components/schemas/BgpRouteCandidate"
+            - type: "null"
+        decidingCriterion:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+        evaluatedCandidates:
+          type: array
+          items:
+            type: object
+        validCandidateCount:
+          type: integer
+        rejectedByRpkiCount:
+          type: integer
+    HijackSimulationRequest:
+      type: object
+      properties:
+        targetPrefix:
+          type: string
+          default: "203.0.113.0/24"
+        victimAsn:
+          type: integer
+          default: 65001
+        rogueAsn:
+          type: integer
+          default: 64512
+        enforceRpkiRov:
+          type: boolean
+          default: false
+        enforceAspa:
+          type: boolean
+          default: false
+        attackMode:
+          type: string
+          enum: [MoreSpecificOriginHijack, ForgedOriginPathLeak]
+          default: MoreSpecificOriginHijack
+    HijackSimulationResult:
+      type: object
+      required: [targetPrefix, victimAsn, rogueAsn, hijackedPercent, rogueDropRatePercent, globalPosture]
+      properties:
+        targetPrefix:
+          type: string
+        victimAsn:
+          type: integer
+        rogueAsn:
+          type: integer
+        hijackedPercent:
+          type: number
+        rogueDropRatePercent:
+          type: number
+        globalPosture:
+          type: string
+        healingTimeMs:
+          type: number
+        popImpacts:
+          type: array
+          items:
+            type: object
+    AnycastFailoverRequest:
+      type: object
+      required: [drainedPops]
+      properties:
+        drainedPops:
+          type: array
+          items:
+            type: string
+        asPathPrepends:
+          type: object
+          additionalProperties:
+            type: integer
+        globalTrafficMultiplier:
+          type: number
+          default: 1.0
+    AnycastFailoverResult:
+      type: object
+      required: [totalTrafficGbps, totalHealthyCapacityGbps, totalShiftedTrafficGbps, globalRttDeltaMs, allPopsWithinCapacity]
+      properties:
+        totalTrafficGbps:
+          type: number
+        totalHealthyCapacityGbps:
+          type: number
+        totalShiftedTrafficGbps:
+          type: number
+        baselineGlobalRttMs:
+          type: number
+        postFailoverGlobalRttMs:
+          type: number
+        globalRttDeltaMs:
+          type: number
+        allPopsWithinCapacity:
+          type: boolean
+        popStates:
+          type: array
+          items:
+            type: object
+        shiftFlows:
+          type: array
+          items:
+            type: object
+    RouterConfigExportRequest:
+      type: object
+      properties:
+        drainedPops:
+          type: array
+          items:
+            type: string
+        asPathPrepends:
+          type: object
+          additionalProperties:
+            type: integer
+        enforceRpkiRov:
+          type: boolean
+          default: true
+        enforceAspa:
+          type: boolean
+          default: true
+        localAsn:
+          type: integer
+          default: 65001
+        prefix:
+          type: string
+          default: "203.0.113.0/24"
+    RouterConfigExportResult:
+      type: object
+      required: [prefix, localAsn, frrBgpdConf, bird2Conf, roaJson]
+      properties:
+        prefix:
+          type: string
+        localAsn:
+          type: integer
+        enforceRpkiRov:
+          type: boolean
+        enforceAspa:
+          type: boolean
+        frrBgpdConf:
+          type: string
+        bird2Conf:
+          type: string
+        roaJson:
+          type: string

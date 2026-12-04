@@ -1,0 +1,83 @@
+name: CI & Deploy Nomad BGP Anycast v3.0
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-nomad-bgp-anycast"
+  cancel-in-progress: false
+
+jobs:
+  backend-dotnet-ci:
+    name: .NET 10 BGP Engine & xUnit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore, Build & Test NomadBgp.sln (Release)
+        working-directory: services/bgp-engine-dotnet
+        run: |
+          dotnet restore NomadBgp.sln
+          dotnet test NomadBgp.sln -c Release --no-restore --verbosity minimal
+
+  frontend-noc-ci:
+    name: React + TS + Three.js NOC Build & Vitest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        working-directory: web/nomad-noc
+        run: npm ci --no-audit --no-fund
+
+      - name: Run Vitest suite
+        working-directory: web/nomad-noc
+        run: npm test
+
+      - name: Build production NOC bundle
+        working-directory: web/nomad-noc
+        run: npm run build
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/nomad-noc/dist
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [backend-dotnet-ci, frontend-noc-ci]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
