@@ -1,0 +1,427 @@
+{
+  "schemaVersion": "wave11-1.0",
+  "project": "nomad-bgp-anycast",
+  "rpkiRovVectors": [
+    {
+      "id": "rov-exact-valid",
+      "prefix": "203.0.113.0/24",
+      "originAsn": 65001,
+      "expectedStatus": "VALID"
+    },
+    {
+      "id": "rov-supernet-within-maxlen",
+      "prefix": "203.0.112.0/24",
+      "originAsn": 65001,
+      "expectedStatus": "VALID"
+    },
+    {
+      "id": "rov-rogue-origin-invalid",
+      "prefix": "203.0.113.0/24",
+      "originAsn": 64512,
+      "expectedStatus": "INVALID"
+    },
+    {
+      "id": "rov-maxlen-exceeded-slash25",
+      "prefix": "203.0.113.0/25",
+      "originAsn": 65001,
+      "expectedStatus": "INVALID"
+    },
+    {
+      "id": "rov-uncovered-not-found",
+      "prefix": "198.51.100.0/24",
+      "originAsn": 65099,
+      "expectedStatus": "NOT_FOUND"
+    },
+    {
+      "id": "rov-supernet-exact-slash23",
+      "prefix": "203.0.112.0/23",
+      "originAsn": 65001,
+      "expectedStatus": "VALID"
+    },
+    {
+      "id": "rov-ripe-roa-valid",
+      "prefix": "192.0.2.0/24",
+      "originAsn": 65002,
+      "expectedStatus": "VALID"
+    },
+    {
+      "id": "rov-arin-maxlen-exceeded-slash21",
+      "prefix": "198.18.0.0/21",
+      "originAsn": 65003,
+      "expectedStatus": "INVALID"
+    }
+  ],
+  "aspaVectors": [
+    {
+      "id": "aspa-valid-tier1-1299",
+      "asPath": [1299, 65001],
+      "expectedValid": true,
+      "expectedViolatingHop": null
+    },
+    {
+      "id": "aspa-valid-prepended-2914",
+      "asPath": [2914, 65001, 65001, 65001],
+      "expectedValid": true,
+      "expectedViolatingHop": null
+    },
+    {
+      "id": "aspa-forged-origin-leak-64512-65001",
+      "asPath": [64512, 65001],
+      "expectedValid": false,
+      "expectedViolatingHop": "AS64512 <- AS65001"
+    },
+    {
+      "id": "aspa-valid-as65002-provider",
+      "asPath": [3356, 65002],
+      "expectedValid": true,
+      "expectedViolatingHop": null
+    },
+    {
+      "id": "aspa-unauthorized-as65003-provider",
+      "asPath": [1299, 65003],
+      "expectedValid": false,
+      "expectedViolatingHop": "AS1299 <- AS65003"
+    },
+    {
+      "id": "aspa-empty-path",
+      "asPath": [],
+      "expectedValid": false,
+      "expectedViolatingHop": null
+    }
+  ],
+  "hijackBlastRadiusVectors": [
+    {
+      "id": "hijack-origin-unprotected-82pct",
+      "attackMode": "MORE_SPECIFIC_ORIGIN_HIJACK",
+      "enforceRpkiRov": false,
+      "enforceAspa": false,
+      "expectedHijackedPercent": 82.0,
+      "expectedHijackedTrafficGbps": 1353.0,
+      "expectedRogueDropRatePercent": 0.0,
+      "expectedGlobalPosture": "CRITICAL_BLACKHOLE",
+      "expectedRogueRovStatus": "INVALID",
+      "expectedHealingTimeMs": 0.0
+    },
+    {
+      "id": "hijack-origin-enforced-rov-0pct",
+      "attackMode": "MORE_SPECIFIC_ORIGIN_HIJACK",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "expectedHijackedPercent": 0.0,
+      "expectedHijackedTrafficGbps": 0.0,
+      "expectedRogueDropRatePercent": 100.0,
+      "expectedGlobalPosture": "SHIELDED_RPKI_ROV",
+      "expectedRogueRovStatus": "INVALID",
+      "expectedHealingTimeMs": 14.2
+    },
+    {
+      "id": "hijack-forged-origin-rov-only-partial-leak",
+      "attackMode": "FORGED_ORIGIN_PATH_LEAK",
+      "enforceRpkiRov": true,
+      "enforceAspa": false,
+      "expectedHijackedPercent": 45.9,
+      "expectedHijackedTrafficGbps": 757.7,
+      "expectedRogueDropRatePercent": 0.0,
+      "expectedGlobalPosture": "PARTIAL_LEAK_ASPA_REQUIRED",
+      "expectedRogueRovStatus": "VALID",
+      "expectedHealingTimeMs": 0.0
+    },
+    {
+      "id": "hijack-forged-origin-rov-plus-aspa-0pct",
+      "attackMode": "FORGED_ORIGIN_PATH_LEAK",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "expectedHijackedPercent": 0.0,
+      "expectedHijackedTrafficGbps": 0.0,
+      "expectedRogueDropRatePercent": 100.0,
+      "expectedGlobalPosture": "SHIELDED_ASPA",
+      "expectedRogueRovStatus": "VALID",
+      "expectedHealingTimeMs": 14.2
+    }
+  ],
+  "rfc4271BestPathVectors": [
+    {
+      "id": "bp-step1-weight",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "FRA", "prefix": "203.0.113.0/24", "nextHop": "198.19.4.1", "weight": 100, "localPref": 250, "asPath": [1299, 65001], "origin": "IGP", "med": 5, "peerType": "EBGP", "igpMetric": 10, "routerId": "10.65.4.1" },
+        { "routeId": "R2", "popCode": "SIN", "prefix": "203.0.113.0/24", "nextHop": "198.19.2.1", "weight": 300, "localPref": 100, "asPath": [2914, 174, 65001], "origin": "EGP", "med": 50, "peerType": "IBGP", "igpMetric": 40, "routerId": "10.65.2.1" }
+      ],
+      "expectedWinnerId": "R2",
+      "expectedDecidingCriterion": "WEIGHT",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-step2-local-pref",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "FRA", "prefix": "203.0.113.0/24", "nextHop": "198.19.4.1", "weight": 0, "localPref": 180, "asPath": [1299, 65001], "origin": "IGP", "med": 5, "peerType": "EBGP", "igpMetric": 10, "routerId": "10.65.4.1" },
+        { "routeId": "R2", "popCode": "IAD", "prefix": "203.0.113.0/24", "nextHop": "198.19.7.1", "weight": 0, "localPref": 240, "asPath": [3356, 174, 65001], "origin": "IGP", "med": 20, "peerType": "EBGP", "igpMetric": 20, "routerId": "10.65.7.1" }
+      ],
+      "expectedWinnerId": "R2",
+      "expectedDecidingCriterion": "LOCAL_PREF",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-step3-as-path-length",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "TYO", "prefix": "203.0.113.0/24", "nextHop": "198.19.3.1", "weight": 0, "localPref": 200, "asPath": [2914, 174, 65001], "origin": "IGP", "med": 5, "peerType": "EBGP", "igpMetric": 10, "routerId": "10.65.3.1" },
+        { "routeId": "R2", "popCode": "SGN", "prefix": "203.0.113.0/24", "nextHop": "198.19.1.1", "weight": 0, "localPref": 200, "asPath": [2914, 65001], "origin": "IGP", "med": 30, "peerType": "EBGP", "igpMetric": 25, "routerId": "10.65.1.1" }
+      ],
+      "expectedWinnerId": "R2",
+      "expectedDecidingCriterion": "AS_PATH_LENGTH",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-step4-origin",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "SJC", "prefix": "203.0.113.0/24", "nextHop": "198.19.8.1", "weight": 0, "localPref": 200, "asPath": [174, 65001], "origin": "INCOMPLETE", "med": 5, "peerType": "EBGP", "igpMetric": 8, "routerId": "10.65.8.1" },
+        { "routeId": "R2", "popCode": "LON", "prefix": "203.0.113.0/24", "nextHop": "198.19.6.1", "weight": 0, "localPref": 200, "asPath": [3356, 65001], "origin": "EGP", "med": 10, "peerType": "EBGP", "igpMetric": 10, "routerId": "10.65.6.1" },
+        { "routeId": "R3", "popCode": "AMS", "prefix": "203.0.113.0/24", "nextHop": "198.19.5.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 20, "peerType": "EBGP", "igpMetric": 20, "routerId": "10.65.5.1" }
+      ],
+      "expectedWinnerId": "R3",
+      "expectedDecidingCriterion": "ORIGIN",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-step5-med-always-compare",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "FRA", "prefix": "203.0.113.0/24", "nextHop": "198.19.4.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 22, "peerType": "EBGP", "igpMetric": 10, "routerId": "10.65.4.1" },
+        { "routeId": "R2", "popCode": "SIN", "prefix": "203.0.113.0/24", "nextHop": "198.19.2.1", "weight": 0, "localPref": 200, "asPath": [2914, 65001], "origin": "IGP", "med": 7, "peerType": "EBGP", "igpMetric": 25, "routerId": "10.65.2.1" }
+      ],
+      "expectedWinnerId": "R2",
+      "expectedDecidingCriterion": "MED",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-step6-ebgp-over-ibgp",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "FRA", "prefix": "203.0.113.0/24", "nextHop": "198.19.4.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 10, "peerType": "IBGP", "igpMetric": 2, "routerId": "10.65.4.1" },
+        { "routeId": "R2", "popCode": "AMS", "prefix": "203.0.113.0/24", "nextHop": "198.19.5.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 10, "peerType": "EBGP", "igpMetric": 19, "routerId": "10.65.5.1" }
+      ],
+      "expectedWinnerId": "R2",
+      "expectedDecidingCriterion": "PEER_TYPE",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-step7-igp-metric",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "FRA", "prefix": "203.0.113.0/24", "nextHop": "198.19.4.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 10, "peerType": "EBGP", "igpMetric": 15, "routerId": "10.65.4.1" },
+        { "routeId": "R2", "popCode": "AMS", "prefix": "203.0.113.0/24", "nextHop": "198.19.5.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 10, "peerType": "EBGP", "igpMetric": 13, "routerId": "10.65.5.1" }
+      ],
+      "expectedWinnerId": "R2",
+      "expectedDecidingCriterion": "IGP_METRIC",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-step8-router-id",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "R1", "popCode": "SJC", "prefix": "203.0.113.0/24", "nextHop": "198.19.8.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 10, "peerType": "EBGP", "igpMetric": 12, "routerId": "10.65.8.1" },
+        { "routeId": "R2", "popCode": "SGN", "prefix": "203.0.113.0/24", "nextHop": "198.19.1.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 10, "peerType": "EBGP", "igpMetric": 12, "routerId": "10.65.1.1" }
+      ],
+      "expectedWinnerId": "R2",
+      "expectedDecidingCriterion": "ROUTER_ID",
+      "expectedRejectedByRpki": 0
+    },
+    {
+      "id": "bp-stage0-aspa-drops-forged-origin",
+      "prefix": "203.0.113.0/24",
+      "enforceRpkiRov": true,
+      "enforceAspa": true,
+      "alwaysCompareMed": true,
+      "candidates": [
+        { "routeId": "RT-FORGED", "popCode": "ROGUE", "prefix": "203.0.113.0/24", "nextHop": "198.51.100.254", "weight": 500, "localPref": 300, "asPath": [64512, 65001], "origin": "IGP", "med": 1, "peerType": "EBGP", "igpMetric": 1, "routerId": "1.1.1.1" },
+        { "routeId": "RT-AMS", "popCode": "AMS", "prefix": "203.0.113.0/24", "nextHop": "198.19.5.1", "weight": 0, "localPref": 200, "asPath": [1299, 65001], "origin": "IGP", "med": 10, "peerType": "EBGP", "igpMetric": 13, "routerId": "10.65.5.1" }
+      ],
+      "expectedWinnerId": "RT-AMS",
+      "expectedDecidingCriterion": "RPKI_ROV_FILTER",
+      "expectedRejectedByRpki": 1
+    }
+  ],
+  "anycastFailoverVectors": [
+    {
+      "id": "failover-baseline-8pops",
+      "drainedPops": [],
+      "asPathPrepends": {},
+      "globalTrafficMultiplier": 1.0,
+      "expectedTotalTrafficGbps": 1650.0,
+      "expectedTotalShiftedGbps": 0.0,
+      "expectedBaselineGlobalRttMs": 14.54,
+      "expectedPostGlobalRttMs": 14.54,
+      "expectedAllWithinCapacity": true
+    },
+    {
+      "id": "failover-drain-fra",
+      "drainedPops": ["FRA"],
+      "asPathPrepends": {},
+      "globalTrafficMultiplier": 1.0,
+      "expectedTotalTrafficGbps": 1650.0,
+      "expectedTotalShiftedGbps": 260.0,
+      "expectedBaselineGlobalRttMs": 14.54,
+      "expectedPostGlobalRttMs": 16.19,
+      "expectedAllWithinCapacity": true
+    },
+    {
+      "id": "failover-drain-sgn",
+      "drainedPops": ["SGN"],
+      "asPathPrepends": {},
+      "globalTrafficMultiplier": 1.0,
+      "expectedTotalTrafficGbps": 1650.0,
+      "expectedTotalShiftedGbps": 140.0,
+      "expectedBaselineGlobalRttMs": 14.54,
+      "expectedPostGlobalRttMs": 16.58,
+      "expectedAllWithinCapacity": true
+    },
+    {
+      "id": "failover-prepend-iad-x3",
+      "drainedPops": [],
+      "asPathPrepends": { "IAD": 3 },
+      "globalTrafficMultiplier": 1.0,
+      "expectedTotalTrafficGbps": 1650.0,
+      "expectedTotalShiftedGbps": 120.0,
+      "expectedBaselineGlobalRttMs": 14.54,
+      "expectedPostGlobalRttMs": 19.19,
+      "expectedAllWithinCapacity": true
+    }
+  ],
+  "anycastAttractionVectors": [
+    {
+      "id": "attract-hanoi-to-sgn",
+      "clientLabel": "Hanoi Metro",
+      "clientLatitude": 21.0285,
+      "clientLongitude": 105.8542,
+      "drainedPops": [],
+      "asPathPrepends": {},
+      "expectedSelectedPop": "SGN",
+      "expectedBackupPop": "SIN"
+    },
+    {
+      "id": "attract-munich-to-fra",
+      "clientLabel": "Munich Enterprise",
+      "clientLatitude": 48.1351,
+      "clientLongitude": 11.582,
+      "drainedPops": [],
+      "asPathPrepends": {},
+      "expectedSelectedPop": "FRA",
+      "expectedBackupPop": "AMS"
+    },
+    {
+      "id": "attract-munich-fra-drained-to-ams",
+      "clientLabel": "Munich Enterprise (FRA Drained)",
+      "clientLatitude": 48.1351,
+      "clientLongitude": 11.582,
+      "drainedPops": ["FRA"],
+      "asPathPrepends": {},
+      "expectedSelectedPop": "AMS",
+      "expectedBackupPop": "LON"
+    },
+    {
+      "id": "attract-seattle-to-sjc",
+      "clientLabel": "Seattle Cloud",
+      "clientLatitude": 47.6062,
+      "clientLongitude": -122.3321,
+      "drainedPops": [],
+      "asPathPrepends": {},
+      "expectedSelectedPop": "SJC",
+      "expectedBackupPop": "IAD"
+    },
+    {
+      "id": "attract-osaka-to-tyo",
+      "clientLabel": "Osaka Exchange",
+      "clientLatitude": 34.6937,
+      "clientLongitude": 135.5023,
+      "drainedPops": [],
+      "asPathPrepends": {},
+      "expectedSelectedPop": "TYO",
+      "expectedBackupPop": "SGN"
+    }
+  ],
+  "bgpConvergenceVectors": [
+    {
+      "id": "conv-rpki-rov-local-drop",
+      "mode": "RPKI_ROV_LOCAL_DROP",
+      "asDiameter": 4,
+      "avgPeerRttMs": 45.0,
+      "routeCount": 1100,
+      "bfdEnabled": true,
+      "mraiMs": 3000.0,
+      "holdTimerMs": 9000.0,
+      "expectedConvergenceMs": 14.2,
+      "expectedPacketLossWindowMs": 0.0,
+      "expectedWithdrawBurstCount": 0,
+      "expectedSlaCompliant": true
+    },
+    {
+      "id": "conv-graceful-shutdown-bfd",
+      "mode": "GRACEFUL_SHUTDOWN_DRAIN",
+      "asDiameter": 3,
+      "avgPeerRttMs": 40.0,
+      "routeCount": 100,
+      "bfdEnabled": true,
+      "mraiMs": 3000.0,
+      "holdTimerMs": 9000.0,
+      "expectedConvergenceMs": 349.0,
+      "expectedPacketLossWindowMs": 17.5,
+      "expectedWithdrawBurstCount": 300,
+      "expectedSlaCompliant": true
+    },
+    {
+      "id": "conv-hard-fail-fast-bfd",
+      "mode": "HARD_LINK_FAILURE",
+      "asDiameter": 2,
+      "avgPeerRttMs": 25.0,
+      "routeCount": 250,
+      "bfdEnabled": true,
+      "mraiMs": 150.0,
+      "holdTimerMs": 9000.0,
+      "expectedConvergenceMs": 300.0,
+      "expectedPacketLossWindowMs": 195.0,
+      "expectedWithdrawBurstCount": 1000,
+      "expectedSlaCompliant": true
+    },
+    {
+      "id": "conv-hard-fail-no-bfd",
+      "mode": "HARD_LINK_FAILURE",
+      "asDiameter": 4,
+      "avgPeerRttMs": 60.0,
+      "routeCount": 500,
+      "bfdEnabled": false,
+      "mraiMs": 3000.0,
+      "holdTimerMs": 9000.0,
+      "expectedConvergenceMs": 13360.0,
+      "expectedPacketLossWindowMs": 8684.0,
+      "expectedWithdrawBurstCount": 4000,
+      "expectedSlaCompliant": false
+    }
+  ]
+}

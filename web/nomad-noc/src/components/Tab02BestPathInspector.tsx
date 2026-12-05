@@ -37,10 +37,34 @@ export default function Tab02BestPathInspector({ t }: Tab02BestPathInspectorProp
     );
   };
 
-  const applyPreset = (preset: "default" | "hijack_off" | "hijack_on" | "med_tie") => {
+  const applyPreset = (
+    preset: "default" | "hijack_off" | "hijack_on" | "forged_aspa" | "med_tie"
+  ) => {
     const base = buildDefaultBestPathCandidates();
     if (preset === "default") {
       setCandidates(base);
+      setEnforceRov(true);
+      setEnforceAspa(true);
+      setAlwaysCompareMed(true);
+      return;
+    }
+
+    if (preset === "forged_aspa") {
+      const forged: BgpRouteCandidate = {
+        routeId: "RT-FORGED-AS64512",
+        popCode: "ROGUE",
+        prefix: PRIMARY_ANYCAST_PREFIX,
+        nextHop: "198.51.100.254",
+        weight: 200,
+        localPref: 250,
+        asPath: [64512, 65001],
+        origin: "IGP",
+        med: 1,
+        peerType: "EBGP",
+        igpMetric: 3,
+        routerId: "198.51.100.254",
+      };
+      setCandidates([forged, ...base]);
       setEnforceRov(true);
       setEnforceAspa(true);
       setAlwaysCompareMed(true);
@@ -113,6 +137,13 @@ export default function Tab02BestPathInspector({ t }: Tab02BestPathInspectorProp
               onClick={() => applyPreset("hijack_on")}
             >
               {t.bpPresetHijackWithRov}
+            </button>
+            <button
+              type="button"
+              className="chip-btn chip-btn-amber"
+              onClick={() => applyPreset("forged_aspa")}
+            >
+              {t.bpPresetForgedAspa}
             </button>
             <button type="button" className="chip-btn" onClick={() => applyPreset("med_tie")}>
               {t.bpPresetMedTie}

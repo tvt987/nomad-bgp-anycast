@@ -1,56 +1,82 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BgpWarTable3D,
+  type BgpWarTable3DHandle,
+  type CameraPreset,
+  type StageLightingMode,
+} from "./components/BgpWarTable3D";
 import { simulateAnycastFailover } from "./engine/anycastFailover";
 import { simulateBgpHijack } from "./engine/rpkiHijack";
+import { GLOBAL_POPS } from "./engine/topology";
 import type { HijackAttackMode } from "./engine/types";
-import { resolveStudioShortcut } from "./engine/wave9Runtime";
+import { isEditableEventTarget } from "./engine/wave9Runtime";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
-import type { CameraPreset } from "./components/BgpGlobe3D";
 
-const Tab01GlobeShield = lazy(() => import("./components/Tab01GlobeShield"));
-const Tab02BestPathInspector = lazy(() => import("./components/Tab02BestPathInspector"));
-const Tab03AnycastFailover = lazy(() => import("./components/Tab03AnycastFailover"));
-const Tab04ConfigExport = lazy(() => import("./components/Tab04ConfigExport"));
-
-type WorkbenchTab = "tab01" | "tab02" | "tab03" | "tab04";
+const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
 
 export default function App() {
   const [lang, setLang] = useState<Lang>("en");
-  const [activeTab, setActiveTab] = useState<WorkbenchTab>("tab01");
+  const [deepMounted, setDeepMounted] = useState(false);
 
-  // Shared NOC state synchronized across 3D Globe, Failover, and Router Config Export
   const [hijackActive, setHijackActive] = useState(false);
-  const [enforceRpkiRov, setEnforceRpkiRov] = useState(false);
+  const [enforceRpkiRov, setEnforceRpkiRov] = useState(true);
   const [enforceAspa, setEnforceAspa] = useState(true);
   const [attackMode, setAttackMode] = useState<HijackAttackMode>("MORE_SPECIFIC_ORIGIN_HIJACK");
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("GLOBAL");
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("WAR_TABLE");
+  const [lightingMode, setLightingMode] = useState<StageLightingMode>("nocturne");
+  const [cutawayActive, setCutawayActive] = useState(false);
+  const [selectedPopCode, setSelectedPopCode] = useState<string | null>(null);
 
   const [drainedPops, setDrainedPops] = useState<string[]>([]);
   const [prepends, setPrepends] = useState<Record<string, number>>({});
   const [trafficMultiplier, setTrafficMultiplier] = useState(1.0);
   const [motionPaused, setMotionPaused] = useState(false);
   const [cameraResetToken, setCameraResetToken] = useState(0);
+  const [rpkiSweepToken, setRpkiSweepToken] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  const stageRef = useRef<BgpWarTable3DHandle | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const convergencePillRef = useRef<HTMLSpanElement | null>(null);
 
   const t = TRANSLATIONS[lang];
 
+  // Defer workbench-deep chunk strictly until after initial hero paint (<= 3 T=0 eager chunks)
   useEffect(() => {
-    const tabIds: readonly WorkbenchTab[] = ["tab01", "tab02", "tab03", "tab04"];
+    let cancelled = false;
+    let timerId: number | null = null;
+    const rafId = requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        if (!cancelled) {
+          setDeepMounted(true);
+        }
+      }, 180);
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const action = resolveStudioShortcut(e);
-      if (!action) return;
-      if (action.type === "tab") {
-        setActiveTab(tabIds[action.index]);
-      } else if (action.type === "togglePause") {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditableEventTarget(e.target)) return;
+      if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         setMotionPaused((prev) => !prev);
-      } else if (action.type === "resetCamera") {
-        setCameraPreset("GLOBAL");
+      } else if (e.key === "r" || e.key === "R") {
+        setCameraPreset("WAR_TABLE");
         setCameraResetToken((prev) => prev + 1);
-      } else if (action.type === "toggleLang") {
+      } else if (e.key === "l" || e.key === "L") {
         setLang((prev) => (prev === "en" ? "vi" : "en"));
-      } else if (action.type === "toggleHelp") {
+      } else if (e.key === "c" || e.key === "C") {
+        setCutawayActive((prev) => !prev);
+      } else if (e.key === "d" || e.key === "D") {
+        setLightingMode((prev) => (prev === "nocturne" ? "daylight" : "nocturne"));
+      } else if (e.key === "?") {
         setShortcutsOpen((prev) => !prev);
-      } else if (action.type === "closeHelp") {
+      } else if (e.key === "Escape") {
         setShortcutsOpen(false);
       }
     };
@@ -78,28 +104,36 @@ export default function App() {
     [drainedPops, prepends, trafficMultiplier]
   );
 
-  const handleLaunchHijack = () => {
+  const handleInjectHijack = () => {
     setHijackActive(true);
     setEnforceRpkiRov(false);
-    setCameraPreset("HIJACK_AS");
+    setEnforceAspa(false);
+    setCutawayActive(false);
+    setSelectedPopCode("AS64512");
+    setCameraPreset("WAR_TABLE");
   };
 
   const handleEnforceRpki = () => {
     setEnforceRpkiRov(true);
-    if (attackMode === "FORGED_ORIGIN_PATH_LEAK") {
-      setEnforceAspa(true);
-    }
-    setCameraPreset("GLOBAL");
+    setEnforceAspa(true);
+    setRpkiSweepToken((prev) => prev + 1);
+    setCameraPreset("WAR_TABLE");
   };
 
-  const handleResetNormal = () => {
+  const handleRestoreClean = () => {
     setHijackActive(false);
     setEnforceRpkiRov(true);
     setEnforceAspa(true);
-    setCameraPreset("GLOBAL");
+    setDrainedPops([]);
+    setPrepends({});
+    setTrafficMultiplier(1.0);
+    setSelectedPopCode(null);
+    setCutawayActive(false);
+    setCameraPreset("WAR_TABLE");
   };
 
   const handleToggleDrain = (popCode: string) => {
+    setSelectedPopCode(popCode);
     setDrainedPops((prev) => {
       if (prev.includes(popCode)) {
         return prev.filter((p) => p !== popCode);
@@ -109,6 +143,30 @@ export default function App() {
       }
       return [...prev, popCode];
     });
+  };
+
+  const handleClickRogueVortex = () => {
+    if (!hijackActive) {
+      handleInjectHijack();
+    } else if (hijackResult.hijackedPercent > 0) {
+      handleEnforceRpki();
+    } else {
+      handleInjectHijack();
+    }
+  };
+
+  const handleToggleCutaway = () => {
+    setCutawayActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setCameraPreset("HIJACK_MACRO");
+      }
+      return next;
+    });
+  };
+
+  const handleToggleLighting = () => {
+    setLightingMode((prev) => (prev === "nocturne" ? "daylight" : "nocturne"));
   };
 
   const handleChangePrepend = (popCode: string, count: number) => {
@@ -121,43 +179,102 @@ export default function App() {
     setTrafficMultiplier(1.0);
   };
 
+  const scrollToSection = (sectionId: string) => {
+    setDeepMounted(true);
+    window.setTimeout(() => {
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 60);
+  };
+
   const isBlackhole = hijackActive && hijackResult.hijackedPercent > 0;
   const isShielded = hijackActive && hijackResult.hijackedPercent === 0;
   const displayHijackPct = hijackActive ? hijackResult.hijackedPercent : 0.0;
+  const convergenceDisplay = isBlackhole
+    ? "LEAK"
+    : hijackActive
+    ? `${hijackResult.healingTimeMs.toFixed(1)}ms`
+    : drainedPops.length > 0
+    ? "349ms"
+    : "14.2ms";
 
   return (
-    <div className="noc-shell">
-      <header className="noc-header">
+    <div className="noc-shell" data-lighting={lightingMode}>
+      <header className="noc-masthead">
         <div className="brand-block">
           <div className="brand-emblem" aria-hidden="true">
-            <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-              <circle cx="18" cy="18" r="15" stroke="#38BDF8" strokeWidth="1.5" strokeOpacity="0.65" />
-              <ellipse cx="18" cy="18" rx="7.5" ry="15" stroke="#10B981" strokeWidth="1.4" />
-              <line x1="3" y1="18" x2="33" y2="18" stroke="#38BDF8" strokeWidth="1.2" strokeOpacity="0.55" />
-              <circle cx="18" cy="18" r="3.2" fill="#F59E0B" />
+            <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+              <path
+                d="M5 24C10 13 26 13 31 24"
+                stroke="#f59e0b"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M8 27C13 18 23 18 28 27"
+                stroke="#38bdf8"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              <circle cx="18" cy="14" r="3" fill="#10b981" />
+              <circle cx="9" cy="21" r="2.1" fill="#f59e0b" />
+              <circle cx="27" cy="21" r="2.1" fill="#f59e0b" />
             </svg>
           </div>
           <div className="brand-text-col">
             <div className="brand-title-row">
               <h1 className="brand-title">{t.brandTitle}</h1>
-              <span className="header-pill pill-cyan">{t.badgeVersion}</span>
+              <span className="header-pill pill-emerald">{t.badgeTwin}</span>
               <span className="header-pill pill-amber">{t.badgeRfc}</span>
             </div>
             <p className="brand-subtitle">{t.brandSubtitle}</p>
           </div>
         </div>
 
-        <div className="header-actions">
+        <nav className="masthead-actions" aria-label="NOC Primary Controls">
           <button
             type="button"
-            className={`shortcut-trigger ${shortcutsOpen ? "active" : ""}`}
+            className={`mast-btn ${lightingMode === "daylight" ? "mast-btn-active" : ""}`}
+            onClick={handleToggleLighting}
+          >
+            {lightingMode === "nocturne" ? t.btnLightingDay : t.btnLightingNight}
+          </button>
+
+          <button
+            type="button"
+            className={`mast-btn ${cutawayActive ? "mast-btn-amber" : ""}`}
+            onClick={handleToggleCutaway}
+          >
+            {cutawayActive ? t.btnCutawayOn : t.btnCutawayOff}
+          </button>
+
+          <div className="mast-nav-group">
+            <button type="button" className="mast-jump" onClick={() => scrollToSection("rpki-aspa")}>
+              {t.navRpki}
+            </button>
+            <button type="button" className="mast-jump" onClick={() => scrollToSection("rfc4271")}>
+              {t.navRfc4271}
+            </button>
+            <button type="button" className="mast-jump" onClick={() => scrollToSection("failover")}>
+              {t.navFailover}
+            </button>
+            <button type="button" className="mast-jump" onClick={() => scrollToSection("export")}>
+              {t.navExport}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`mast-btn ${shortcutsOpen ? "mast-btn-active" : ""}`}
             onClick={() => setShortcutsOpen((prev) => !prev)}
             aria-expanded={shortcutsOpen}
-            aria-label={t.shortcutsTitle}
             title="?"
           >
             {t.shortcutsTrigger}
           </button>
+
           <button
             type="button"
             className="lang-toggle-btn"
@@ -168,152 +285,315 @@ export default function App() {
             <span className="lang-sep">/</span>
             <span className={lang === "vi" ? "lang-active" : "lang-dim"}>VI</span>
           </button>
-        </div>
+        </nav>
       </header>
 
-      <section className="kpi-strip" aria-label="Global BGP Telemetry">
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpiTotalTraffic}</span>
-          <div className="kpi-value text-cyan">
-            {failoverResult.totalTrafficGbps.toLocaleString("en-US")} <small>Gbps</small>
-          </div>
-          <span className="kpi-meta">
-            {8 - drainedPops.length}/8 IXP POPs ACTIVE // AS65001
-          </span>
-        </article>
+      <section className="hero-theater-grid" aria-label="3D Curved NORAD BGP War-Table Theater">
+        <div className="wartable-stage-panel">
+          <BgpWarTable3D
+            ref={stageRef}
+            hijackActive={hijackActive}
+            enforceRpkiRov={enforceRpkiRov}
+            enforceAspa={enforceAspa}
+            drainedPops={drainedPops}
+            prepends={prepends}
+            cameraPreset={cameraPreset}
+            lightingMode={lightingMode}
+            cutawayActive={cutawayActive}
+            selectedPopCode={selectedPopCode}
+            hijackResult={hijackResult}
+            popStates={failoverResult.popStates}
+            motionPaused={motionPaused}
+            cameraResetToken={cameraResetToken}
+            rpkiSweepToken={rpkiSweepToken}
+            fpsPillRef={fpsPillRef}
+            convergencePillRef={convergencePillRef}
+            onClickPopTower={handleToggleDrain}
+            onClickRogueVortex={handleClickRogueVortex}
+          />
 
-        <article className={`kpi-card ${isBlackhole ? "kpi-alert-crimson" : ""}`}>
-          <span className="kpi-label">{t.kpiHijackedRatio}</span>
-          <div className={`kpi-value ${isBlackhole ? "text-crimson" : "text-emerald"}`}>
-            {displayHijackPct.toFixed(1)}
-            <small>%</small>
-          </div>
-          <span className="kpi-meta">
-            {isBlackhole
-              ? `${hijackResult.hijackedTrafficGbps.toFixed(0)} Gbps -> AS64512`
-              : "0 Gbps LOST // 100% CLEAN"}
-          </span>
-        </article>
-
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpiRpkiPosture}</span>
-          <div
-            className={`kpi-value kpi-value-sm ${
-              isBlackhole
-                ? "text-crimson"
+          <div className="stage-hud-top">
+            <span
+              className={`hud-pill ${
+                isBlackhole
+                  ? "hud-pill-crimson"
+                  : isShielded
+                  ? "hud-pill-emerald"
+                  : "hud-pill-amber"
+              }`}
+            >
+              {isBlackhole
+                ? hijackResult.globalPosture === "PARTIAL_LEAK_ASPA_REQUIRED"
+                  ? t.posturePartialLeak
+                  : t.postureBlackhole
                 : isShielded
-                ? "text-emerald"
-                : "text-emerald"
-            }`}
-          >
-            {isBlackhole
-              ? hijackResult.globalPosture === "PARTIAL_LEAK_ASPA_REQUIRED"
-                ? t.posturePartialLeak
-                : t.postureBlackhole
-              : isShielded
-              ? t.postureShielded
-              : t.postureHealthy}
+                ? t.postureShielded
+                : t.postureHealthy}
+            </span>
+            <span ref={convergencePillRef} className="hud-pill hud-pill-dark">
+              CONV: 14.2ms · NOMINAL
+            </span>
+            <span
+              ref={fpsPillRef}
+              className="hud-pill hud-pill-fps"
+              aria-label="Live Unified Frame Rate"
+            >
+              60 FPS · 2.0ms | SW
+            </span>
           </div>
-          <span className="kpi-meta">
-            ROV: {enforceRpkiRov ? "ENFORCED" : "MONITOR"} // ASPA: {enforceAspa ? "ON" : "OFF"}
-          </span>
-        </article>
 
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpiGlobalRtt}</span>
-          <div className="kpi-value text-amber">
-            {failoverResult.postFailoverGlobalRttMs.toFixed(2)} <small>ms</small>
+          <div className="stage-hud-bottom">
+            <div className="camera-btn-group" role="group" aria-label="Camera Presets">
+              {(
+                [
+                  ["WAR_TABLE", t.camWarTable],
+                  ["HIJACK_MACRO", t.camHijackMacro],
+                  ["PACIFIC_EU_RIM", t.camPacificEu],
+                  ["TOP_DOWN", t.camTopDown],
+                ] as const
+              ).map(([preset, label]) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`cam-btn ${cameraPreset === preset ? "cam-btn-active" : ""}`}
+                  onClick={() => setCameraPreset(preset)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="zoom-btn-group" role="group" aria-label="Viewport Zoom Controls">
+              <button
+                type="button"
+                className="cam-btn"
+                onClick={() => stageRef.current?.zoomBy(-0.14)}
+                aria-label="Zoom In"
+                title="Zoom In (+)"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="cam-btn"
+                onClick={() => stageRef.current?.zoomBy(0.14)}
+                aria-label="Zoom Out"
+                title="Zoom Out (-)"
+              >
+                -
+              </button>
+              <button
+                type="button"
+                className="cam-btn"
+                onClick={() => {
+                  setCameraPreset("WAR_TABLE");
+                  setCameraResetToken((prev) => prev + 1);
+                  stageRef.current?.resetCamera();
+                }}
+              >
+                {t.resetCam}
+              </button>
+              <button
+                type="button"
+                className={`cam-btn ${motionPaused ? "cam-btn-active" : ""}`}
+                onClick={() => setMotionPaused((prev) => !prev)}
+              >
+                {motionPaused ? t.motionResume : t.motionPause}
+              </button>
+              <span className="zoom-hint-chip">{t.zoomHint}</span>
+            </div>
           </div>
-          <span className="kpi-meta">
-            DELTA: {failoverResult.globalRttDeltaMs >= 0 ? "+" : ""}
-            {failoverResult.globalRttDeltaMs.toFixed(2)} ms // BASE{" "}
-            {failoverResult.baselineGlobalRttMs.toFixed(2)} ms
-          </span>
-        </article>
+        </div>
+
+        <aside className="warroom-rail" aria-label="RPKI Hijack War Room Controls">
+          <div className="rail-head-row">
+            <h2 className="rail-title">{t.railTitle}</h2>
+            <span className={`mono-chip ${isBlackhole ? "chip-crimson" : "chip-emerald"}`}>
+              {isBlackhole ? "ALERT" : "AS65001"}
+            </span>
+          </div>
+
+          <div className="rail-kpi-grid">
+            <div className="rail-kpi">
+              <span className="rail-kpi-lbl">{t.kpiIngress}</span>
+              <strong className="rail-kpi-val text-cyan">
+                {failoverResult.totalTrafficGbps.toFixed(0)}G
+              </strong>
+              <span className="rail-kpi-sub">{8 - drainedPops.length}/8 IXP</span>
+            </div>
+            <div className={`rail-kpi ${isBlackhole ? "rail-kpi-alert" : ""}`}>
+              <span className="rail-kpi-lbl">{t.kpiHijacked}</span>
+              <strong className={`rail-kpi-val ${isBlackhole ? "text-crimson" : "text-emerald"}`}>
+                {displayHijackPct.toFixed(1)}%
+              </strong>
+              <span className="rail-kpi-sub">
+                {isBlackhole ? `${hijackResult.hijackedTrafficGbps.toFixed(0)}G LEAK` : "0G LOST"}
+              </span>
+            </div>
+            <div className="rail-kpi">
+              <span className="rail-kpi-lbl">{t.kpiGlobalRtt}</span>
+              <strong className="rail-kpi-val text-amber">
+                {failoverResult.postFailoverGlobalRttMs.toFixed(2)}ms
+              </strong>
+              <span className="rail-kpi-sub">
+                {failoverResult.globalRttDeltaMs >= 0 ? "+" : ""}
+                {failoverResult.globalRttDeltaMs.toFixed(2)}ms
+              </span>
+            </div>
+            <div className="rail-kpi">
+              <span className="rail-kpi-lbl">{t.kpiConvergence}</span>
+              <strong className={`rail-kpi-val ${isBlackhole ? "text-crimson" : "text-emerald"}`}>
+                {convergenceDisplay}
+              </strong>
+              <span className="rail-kpi-sub">
+                {enforceRpkiRov ? "ROV ON" : "ROV OFF"}
+              </span>
+            </div>
+          </div>
+
+          <div className="action-stack">
+            <button
+              type="button"
+              className={`cta-btn cta-crimson ${isBlackhole ? "cta-pulsing" : ""}`}
+              onClick={handleInjectHijack}
+            >
+              {t.btnInjectHijack}
+            </button>
+            <button
+              type="button"
+              className={`cta-btn cta-emerald ${enforceRpkiRov && enforceAspa ? "cta-engaged" : ""}`}
+              onClick={handleEnforceRpki}
+            >
+              {t.btnEnforceRpki}
+            </button>
+            <button type="button" className="cta-btn cta-ghost" onClick={handleRestoreClean}>
+              {t.btnRestoreClean}
+            </button>
+          </div>
+
+          <div className="rail-block">
+            <span className="field-label">{t.attackVectorLabel}</span>
+            <div className="seg-two-col">
+              <button
+                type="button"
+                className={`seg-btn ${attackMode === "MORE_SPECIFIC_ORIGIN_HIJACK" ? "seg-active" : ""}`}
+                onClick={() => setAttackMode("MORE_SPECIFIC_ORIGIN_HIJACK")}
+              >
+                {t.attackModeOrigin}
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${attackMode === "FORGED_ORIGIN_PATH_LEAK" ? "seg-active" : ""}`}
+                onClick={() => setAttackMode("FORGED_ORIGIN_PATH_LEAK")}
+              >
+                {t.attackModeForged}
+              </button>
+            </div>
+          </div>
+
+          <div className="rail-toggles">
+            <label className="switch-row">
+              <span>{t.toggleRov}</span>
+              <input
+                type="checkbox"
+                checked={enforceRpkiRov}
+                onChange={() => setEnforceRpkiRov((v) => !v)}
+              />
+            </label>
+            <label className="switch-row">
+              <span>{t.toggleAspa}</span>
+              <input
+                type="checkbox"
+                checked={enforceAspa}
+                onChange={() => setEnforceAspa((v) => !v)}
+              />
+            </label>
+          </div>
+
+          <div className="rov-compact-box">
+            <div className="diag-line">
+              <span>ROA CHECK (203.0.113.0/24)</span>
+              <strong
+                className={
+                  hijackResult.rogueRovValidation.status === "INVALID"
+                    ? "text-crimson"
+                    : "text-emerald"
+                }
+              >
+                {hijackResult.rogueRovValidation.status}
+              </strong>
+            </div>
+            <div className="diag-line">
+              <span>ASPA PATH (AS64512)</span>
+              <strong
+                className={
+                  hijackResult.rogueAspaVerification.isValid ? "text-emerald" : "text-amber"
+                }
+              >
+                {hijackResult.rogueAspaVerification.isValid ? "VALID" : "INVALID_ASPA"}
+              </strong>
+            </div>
+          </div>
+
+          <div className="rail-block">
+            <span className="field-label">{t.popDrainStripLabel}</span>
+            <div className="pop-chip-grid">
+              {GLOBAL_POPS.map((pop) => {
+                const isDrained = drainedPops.includes(pop.code);
+                const isSelected = selectedPopCode === pop.code;
+                return (
+                  <button
+                    key={pop.code}
+                    type="button"
+                    className={`pop-chip-btn ${
+                      isDrained
+                        ? "pop-chip-drained"
+                        : isSelected
+                        ? "pop-chip-selected"
+                        : ""
+                    }`}
+                    onClick={() => handleToggleDrain(pop.code)}
+                  >
+                    {pop.code}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </aside>
       </section>
 
-      <nav className="workbench-tabs" role="tablist" aria-label="NOC Workbench Tabs">
-        {(
-          [
-            ["tab01", t.tab01],
-            ["tab02", t.tab02],
-            ["tab03", t.tab03],
-            ["tab04", t.tab04],
-          ] as Array<[WorkbenchTab, string]>
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === id}
-            className={`tab-btn ${activeTab === id ? "tab-btn-active" : ""}`}
-            onClick={() => setActiveTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
       <main className="workbench-main">
-        <Suspense
-          fallback={
-            <div className="noc-skeleton-box">
-              <div className="skeleton-pulse-bar" />
-              <span>{t.loadingModule}</span>
-            </div>
-          }
-        >
-          {activeTab === "tab01" && (
-            <Tab01GlobeShield
+        {deepMounted ? (
+          <Suspense
+            fallback={
+              <div className="noc-skeleton-box">
+                <span>{t.loadingModule}</span>
+              </div>
+            }
+          >
+            <WorkbenchDeep
               t={t}
               hijackActive={hijackActive}
               enforceRpkiRov={enforceRpkiRov}
               enforceAspa={enforceAspa}
-              attackMode={attackMode}
-              cameraPreset={cameraPreset}
-              drainedPops={drainedPops}
-              hijackResult={hijackResult}
-              popStates={failoverResult.popStates}
-              motionPaused={motionPaused}
-              cameraResetToken={cameraResetToken}
-              onToggleMotionPaused={() => setMotionPaused((prev) => !prev)}
-              onLaunchHijack={handleLaunchHijack}
-              onEnforceRpki={handleEnforceRpki}
-              onResetNormal={handleResetNormal}
-              onToggleAspa={() => setEnforceAspa((v) => !v)}
-              onChangeAttackMode={setAttackMode}
-              onChangeCamera={setCameraPreset}
-            />
-          )}
-
-          {activeTab === "tab02" && <Tab02BestPathInspector t={t} />}
-
-          {activeTab === "tab03" && (
-            <Tab03AnycastFailover
-              t={t}
               drainedPops={drainedPops}
               prepends={prepends}
               trafficMultiplier={trafficMultiplier}
-              failoverResult={failoverResult}
               hijackResult={hijackResult}
-              hijackActive={hijackActive}
+              failoverResult={failoverResult}
               onToggleDrain={handleToggleDrain}
               onChangePrepend={handleChangePrepend}
               onChangeMultiplier={setTrafficMultiplier}
-              onResetAll={handleResetFailover}
+              onResetFailover={handleResetFailover}
+              onCaptureStagePng={() => stageRef.current?.capturePng() ?? ""}
             />
-          )}
-
-          {activeTab === "tab04" && (
-            <Tab04ConfigExport
-              t={t}
-              drainedPops={drainedPops}
-              prepends={prepends}
-              enforceRpkiRov={enforceRpkiRov}
-              enforceAspa={enforceAspa}
-            />
-          )}
-        </Suspense>
+          </Suspense>
+        ) : (
+          <div className="noc-skeleton-box">
+            <span>{t.loadingModule}</span>
+          </div>
+        )}
       </main>
 
       <footer className="noc-footer">
@@ -334,16 +614,20 @@ export default function App() {
           </div>
           <div className="shortcut-list">
             <div className="shortcut-row">
-              <span>{t.shortcutTabs}</span>
-              <kbd className="kbd-chip">1-4</kbd>
-            </div>
-            <div className="shortcut-row">
               <span>{t.shortcutSpace}</span>
               <kbd className="kbd-chip">Space</kbd>
             </div>
             <div className="shortcut-row">
               <span>{t.shortcutReset}</span>
               <kbd className="kbd-chip">R</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutCutaway}</span>
+              <kbd className="kbd-chip">C</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutLighting}</span>
+              <kbd className="kbd-chip">D</kbd>
             </div>
             <div className="shortcut-row">
               <span>{t.shortcutLang}</span>

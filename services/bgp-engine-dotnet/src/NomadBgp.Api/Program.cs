@@ -14,6 +14,7 @@ builder.Services.AddSingleton<RpkiRovHijackEngine>();
 builder.Services.AddSingleton<Rfc4271BestPathEngine>();
 builder.Services.AddSingleton<AnycastFailoverEngine>();
 builder.Services.AddSingleton<RouterConfigExporter>();
+builder.Services.AddSingleton<BgpConvergenceEngine>();
 
 builder.Services.AddCors(options =>
 {
@@ -99,6 +100,25 @@ app.MapPost("/api/v1/anycast/failover", (AnycastFailoverRequest request, Anycast
 app.MapPost("/api/v1/bgp/export-frr", (RouterConfigExportRequest request, RouterConfigExporter exporter) =>
 {
     RouterConfigExportResult result = exporter.Export(request);
+    return Results.Ok(result);
+});
+
+app.MapPost("/api/v1/anycast/attract", (AnycastAttractionRequest request, BgpConvergenceEngine engine) =>
+{
+    try
+    {
+        AnycastAttractionResult result = engine.SelectNearestAnycastPop(request);
+        return Results.Ok(result);
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
+app.MapPost("/api/v1/bgp/convergence", (BgpConvergenceRequest request, BgpConvergenceEngine engine) =>
+{
+    BgpConvergenceResult result = engine.ComputeConvergence(request);
     return Results.Ok(result);
 });
 
