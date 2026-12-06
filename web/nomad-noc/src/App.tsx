@@ -23,6 +23,7 @@ import {
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
 
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 export default function App() {
   const [lang, setLang] = useState<Lang>("en");
@@ -44,6 +45,7 @@ export default function App() {
   const [cameraResetToken, setCameraResetToken] = useState(0);
   const [rpkiSweepToken, setRpkiSweepToken] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [directorState, setDirectorState] = useState<NocDirectorState>(() =>
     createInitialNocDirectorState("anycast_flow", false)
   );
@@ -75,6 +77,12 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isEditableEventTarget(e.target)) return;
+      if (docsOpen) {
+        if (e.key === "Escape") {
+          setDocsOpen(false);
+        }
+        return;
+      }
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         setMotionPaused((prev) => !prev);
@@ -95,7 +103,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [docsOpen]);
 
   const hijackResult = useMemo(
     () =>
@@ -332,6 +340,34 @@ export default function App() {
               {t.navExport}
             </button>
           </div>
+
+          <button
+            type="button"
+            data-testid="project-docs-launcher"
+            className={`mast-btn mast-btn-docs ${docsOpen ? "mast-btn-active" : ""}`}
+            onClick={() => {
+              setShortcutsOpen(false);
+              setDocsOpen(true);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path
+                d="M3 2.5h7.2L13 5.3v8.2H3V2.5Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M5.5 7.2h5M5.5 10h5"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{t.btnDocs}</span>
+          </button>
 
           <button
             type="button"
@@ -722,6 +758,16 @@ export default function App() {
             </div>
           </div>
         </aside>
+      )}
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            lang={lang}
+            lightingMode={lightingMode}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -112,6 +112,7 @@ export interface TranslationDict {
   phaseRpkiValidDesc: string;
   directorAutoCycle: string;
   directorAutoCycleOn: string;
+  btnDocs: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -227,6 +228,7 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     phaseRpkiValidDesc: "Emerald RPKI validation crown locked over Tier-1 PoPs & NOC tablet",
     directorAutoCycle: "Auto-Cycle",
     directorAutoCycleOn: "Auto ON",
+    btnDocs: "Docs & Tech",
   },
   vi: {
     brandTitle: "NOMAD BGP ANYCAST",
@@ -340,5 +342,6 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     phaseRpkiValidDesc: "Hào quang RPKI ngọc lục bảo khóa chặt các tháp PoP Tier-1 & tablet NOC",
     directorAutoCycle: "Tự Động",
     directorAutoCycleOn: "Tự Động BẬT",
+    btnDocs: "Tài Liệu",
   },
 };
