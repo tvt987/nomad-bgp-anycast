@@ -101,6 +101,17 @@ export interface TranslationDict {
   shortcutCutaway: string;
   shortcutLighting: string;
   shortcutHelp: string;
+  directorBarLabel: string;
+  phaseAnycastFlow: string;
+  phaseHijackCut: string;
+  phaseBgpReroute: string;
+  phaseRpkiValid: string;
+  phaseAnycastFlowDesc: string;
+  phaseHijackCutDesc: string;
+  phaseBgpRerouteDesc: string;
+  phaseRpkiValidDesc: string;
+  directorAutoCycle: string;
+  directorAutoCycleOn: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -205,6 +216,17 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     shortcutCutaway: "Toggle AS FIB/TCAM cutaway",
     shortcutLighting: "Toggle Nocturne / Daylight lighting",
     shortcutHelp: "Toggle shortcut panel",
+    directorBarLabel: "LIVING NOC",
+    phaseAnycastFlow: "Anycast Flow",
+    phaseHijackCut: "Hijack / Cut",
+    phaseBgpReroute: "BGP Reroute",
+    phaseRpkiValid: "RPKI Valid",
+    phaseAnycastFlowDesc: "Cyan fiber jets cruise across 8 PoPs · Commander inspecting global table",
+    phaseHijackCutDesc: "Crimson hijack & subsea-cut alert active · Commander initiating RPKI filter",
+    phaseBgpRerouteDesc: "Golden failover arcs shift packets around fault in <80ms · 0% drop",
+    phaseRpkiValidDesc: "Emerald RPKI validation crown locked over Tier-1 PoPs & NOC tablet",
+    directorAutoCycle: "Auto-Cycle",
+    directorAutoCycleOn: "Auto ON",
   },
   vi: {
     brandTitle: "NOMAD BGP ANYCAST",
@@ -307,5 +329,16 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     shortcutCutaway: "Bật / Tắt mặt cắt lõi FIB/TCAM",
     shortcutLighting: "Đổi ánh sáng Đêm / Ban ngày",
     shortcutHelp: "Mở / Đóng bảng phím tắt",
+    directorBarLabel: "ĐIỀU PHỐI NOC",
+    phaseAnycastFlow: "Lưu Lượng Anycast Toàn Cầu",
+    phaseHijackCut: "Sự Cố Đứt Cáp & Hijack",
+    phaseBgpReroute: "Chuyển Hướng BGP 80ms",
+    phaseRpkiValid: "Hội Tụ RPKI An Toàn",
+    phaseAnycastFlowDesc: "Tia quang xanh lưu chuyển qua 8 PoP · Chỉ huy giám sát bàn chiến thuật",
+    phaseHijackCutDesc: "Cảnh báo đỏ đứt cáp & hijack · Chỉ huy nâng tay bật lọc RPKI",
+    phaseBgpRerouteDesc: "Vòng cung vàng chuyển hướng gói tin quanh tuyến lỗi <80ms · 0% rớt",
+    phaseRpkiValidDesc: "Hào quang RPKI ngọc lục bảo khóa chặt các tháp PoP Tier-1 & tablet NOC",
+    directorAutoCycle: "Tự Động",
+    directorAutoCycleOn: "Tự Động BẬT",
   },
 };

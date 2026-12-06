@@ -9,6 +9,8 @@ import {
 import * as THREE from "three";
 import { BACKBONE_LINKS, DEFAULT_ROGUE_AS, GLOBAL_POPS } from "../engine/topology";
 import type { HijackSimulationResult, PopFailoverState } from "../engine/types";
+import type { NocActivityPhaseId } from "../engines/nocActivityDirector";
+import { createLivingNocActors } from "../graphics/livingNocActors";
 import {
   createArchitecturalConcretePbr,
   createBrushedMetalPbr,
@@ -65,6 +67,7 @@ export interface BgpWarTable3DProps {
   motionPaused: boolean;
   cameraResetToken: number;
   rpkiSweepToken: number;
+  activityPhase?: NocActivityPhaseId;
   fpsPillRef?: RefObject<HTMLSpanElement | null>;
   convergencePillRef?: RefObject<HTMLSpanElement | null>;
   onClickPopTower: (popCode: string) => void;
@@ -165,6 +168,7 @@ interface LiveSceneState {
   hijackResult: HijackSimulationResult;
   popStates: readonly PopFailoverState[];
   motionPaused: boolean;
+  activityPhase: NocActivityPhaseId;
 }
 
 export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>(
@@ -202,6 +206,7 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       hijackResult: props.hijackResult,
       popStates: props.popStates,
       motionPaused: props.motionPaused,
+      activityPhase: props.activityPhase ?? "anycast_flow",
     });
 
     stateRef.current = {
@@ -217,6 +222,7 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       hijackResult: props.hijackResult,
       popStates: props.popStates,
       motionPaused: props.motionPaused,
+      activityPhase: props.activityPhase ?? "anycast_flow",
     };
 
     const callbacksRef = useRef({
@@ -276,6 +282,7 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       props.popStates,
       props.motionPaused,
       props.cameraPreset,
+      props.activityPhase,
     ]);
 
     useEffect(() => {
@@ -956,6 +963,17 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       deckGroup.add(hijackArcsMesh);
 
       // -----------------------------------------------------------------------
+      // 8. Wave 18 Living World NOC Actors (Commander, Specialist, Fiber Jets,
+      //    Hijack/Cut Beacon, Golden <80ms Reroute Arcs & Emerald RPKI Crown)
+      // -----------------------------------------------------------------------
+      const livingActors = createLivingNocActors({
+        registry,
+        popWorldPositions,
+      });
+      scene.add(livingActors.floorGroup);
+      deckGroup.add(livingActors.deckOverlayGroup);
+
+      // -----------------------------------------------------------------------
       // Dynamic State-to-Scene Sync (ZERO rAF setState)
       // -----------------------------------------------------------------------
       let lastLightingApplied: StageLightingMode | null = null;
@@ -1220,6 +1238,8 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
         if (props.convergencePillRef?.current) {
           const convText = isBlackhole
             ? "CONV: BLACKHOLE (82.0% LEAK)"
+            : s.activityPhase === "bgp_reroute"
+            ? "CONV: 78.4ms · BGP REROUTE (0% DROP)"
             : s.hijackActive
             ? `CONV: ${s.hijackResult.healingTimeMs.toFixed(1)}ms (ROV DROP)`
             : s.drainedPops.length > 0
@@ -1337,11 +1357,21 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
 
       const camPosCur = camera.position.clone();
       const camLookCur = new THREE.Vector3(...initialPreset.look);
+      let lastObservedPhase: NocActivityPhaseId = stateRef.current.activityPhase;
+      let phaseElapsedSec = 0;
 
       runtime.start((dt, elapsedSec, scratch) => {
         const s = stateRef.current;
         const visualDt =
           runtime.renderTier === "balanced-swiftshader" ? 0.14 : dt > 0 ? dt : 0.04;
+
+        if (s.activityPhase !== lastObservedPhase) {
+          lastObservedPhase = s.activityPhase;
+          phaseElapsedSec = 0;
+        }
+        const actorDt = s.motionPaused ? 0 : Math.min(0.05, dt > 0 ? dt : 0.05);
+        phaseElapsedSec += actorDt;
+        livingActors.update(actorDt, elapsedSec, s.activityPhase, phaseElapsedSec, s.lightingMode);
 
         currentDaylightMix = dampValue(currentDaylightMix, targetDaylightMix, 9.5, visualDt);
         warTableReliefMat.uniforms.uDaylightMix.value = currentDaylightMix;
@@ -1405,6 +1435,7 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
         domEl.removeEventListener("pointerup", onPointerUp);
         domEl.removeEventListener("pointerleave", onPointerLeave);
         domEl.removeEventListener("wheel", onWheel);
+        livingActors.dispose();
         runtime.dispose();
         runtimeRef.current = null;
         syncSceneFnRef.current = null;

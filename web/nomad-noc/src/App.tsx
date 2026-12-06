@@ -5,11 +5,21 @@ import {
   type CameraPreset,
   type StageLightingMode,
 } from "./components/BgpWarTable3D";
+import { NocLivingRoutingBar } from "./components/NocLivingRoutingBar";
 import { simulateAnycastFailover } from "./engine/anycastFailover";
 import { simulateBgpHijack } from "./engine/rpkiHijack";
 import { GLOBAL_POPS } from "./engine/topology";
 import type { HijackAttackMode } from "./engine/types";
 import { isEditableEventTarget } from "./engine/wave9Runtime";
+import {
+  createInitialNocDirectorState,
+  getNextNocPhase,
+  getNocPhaseSpec,
+  selectNocPhase,
+  toggleNocAutoCycle,
+  type NocActivityPhaseId,
+  type NocDirectorState,
+} from "./engines/nocActivityDirector";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
 
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
@@ -34,6 +44,9 @@ export default function App() {
   const [cameraResetToken, setCameraResetToken] = useState(0);
   const [rpkiSweepToken, setRpkiSweepToken] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [directorState, setDirectorState] = useState<NocDirectorState>(() =>
+    createInitialNocDirectorState("anycast_flow", false)
+  );
 
   const stageRef = useRef<BgpWarTable3DHandle | null>(null);
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
@@ -104,7 +117,44 @@ export default function App() {
     [drainedPops, prepends, trafficMultiplier]
   );
 
+  const applyActivityPhaseSimulation = (phase: NocActivityPhaseId) => {
+    const spec = getNocPhaseSpec(phase);
+    setHijackActive(spec.simulation.hijackActive);
+    setEnforceRpkiRov(spec.simulation.enforceRpkiRov);
+    setEnforceAspa(spec.simulation.enforceAspa);
+    setDrainedPops([...spec.simulation.drainedPops]);
+    setPrepends({});
+    setTrafficMultiplier(1.0);
+    setCutawayActive(false);
+    setSelectedPopCode(phase === "hijack_cut" ? "AS64512" : null);
+    setCameraPreset("WAR_TABLE");
+    if (spec.simulation.triggerRpkiSweep) {
+      setRpkiSweepToken((prev) => prev + 1);
+    }
+  };
+
+  const handleSelectActivityPhase = (phase: NocActivityPhaseId) => {
+    setDirectorState((prev) => selectNocPhase(prev, phase, { disableAutoCycle: true }));
+    applyActivityPhaseSimulation(phase);
+  };
+
+  const handleToggleAutoCycle = () => {
+    setDirectorState((prev) => toggleNocAutoCycle(prev));
+  };
+
+  useEffect(() => {
+    if (!directorState.autoCycle || motionPaused) return;
+    const spec = getNocPhaseSpec(directorState.activePhase);
+    const timerId = window.setTimeout(() => {
+      const nextPhase = getNextNocPhase(directorState.activePhase);
+      setDirectorState((prev) => selectNocPhase(prev, nextPhase));
+      applyActivityPhaseSimulation(nextPhase);
+    }, Math.round(spec.durationSec * 1000));
+    return () => window.clearTimeout(timerId);
+  }, [directorState.autoCycle, directorState.activePhase, motionPaused]);
+
   const handleInjectHijack = () => {
+    setDirectorState((prev) => selectNocPhase(prev, "hijack_cut", { disableAutoCycle: true }));
     setHijackActive(true);
     setEnforceRpkiRov(false);
     setEnforceAspa(false);
@@ -114,6 +164,7 @@ export default function App() {
   };
 
   const handleEnforceRpki = () => {
+    setDirectorState((prev) => selectNocPhase(prev, "rpki_valid", { disableAutoCycle: true }));
     setEnforceRpkiRov(true);
     setEnforceAspa(true);
     setRpkiSweepToken((prev) => prev + 1);
@@ -121,6 +172,7 @@ export default function App() {
   };
 
   const handleRestoreClean = () => {
+    setDirectorState((prev) => selectNocPhase(prev, "anycast_flow", { disableAutoCycle: true }));
     setHijackActive(false);
     setEnforceRpkiRov(true);
     setEnforceAspa(true);
@@ -194,11 +246,27 @@ export default function App() {
   const displayHijackPct = hijackActive ? hijackResult.hijackedPercent : 0.0;
   const convergenceDisplay = isBlackhole
     ? "LEAK"
+    : directorState.activePhase === "bgp_reroute"
+    ? "78.4ms"
     : hijackActive
     ? `${hijackResult.healingTimeMs.toFixed(1)}ms`
     : drainedPops.length > 0
     ? "349ms"
     : "14.2ms";
+
+  const phaseLabels: Readonly<Record<NocActivityPhaseId, string>> = {
+    anycast_flow: t.phaseAnycastFlow,
+    hijack_cut: t.phaseHijackCut,
+    bgp_reroute: t.phaseBgpReroute,
+    rpki_valid: t.phaseRpkiValid,
+  };
+
+  const phaseDescriptions: Readonly<Record<NocActivityPhaseId, string>> = {
+    anycast_flow: t.phaseAnycastFlowDesc,
+    hijack_cut: t.phaseHijackCutDesc,
+    bgp_reroute: t.phaseBgpRerouteDesc,
+    rpki_valid: t.phaseRpkiValidDesc,
+  };
 
   return (
     <div className="noc-shell" data-lighting={lightingMode}>
@@ -306,6 +374,7 @@ export default function App() {
             motionPaused={motionPaused}
             cameraResetToken={cameraResetToken}
             rpkiSweepToken={rpkiSweepToken}
+            activityPhase={directorState.activePhase}
             fpsPillRef={fpsPillRef}
             convergencePillRef={convergencePillRef}
             onClickPopTower={handleToggleDrain}
@@ -343,7 +412,20 @@ export default function App() {
           </div>
 
           <div className="stage-hud-bottom">
-            <div className="camera-btn-group" role="group" aria-label="Camera Presets">
+            <NocLivingRoutingBar
+              activePhase={directorState.activePhase}
+              autoCycle={directorState.autoCycle}
+              barLabel={t.directorBarLabel}
+              phaseLabels={phaseLabels}
+              phaseDescriptions={phaseDescriptions}
+              autoCycleLabel={t.directorAutoCycle}
+              autoCycleOnLabel={t.directorAutoCycleOn}
+              onSelectPhase={handleSelectActivityPhase}
+              onToggleAutoCycle={handleToggleAutoCycle}
+            />
+
+            <div className="stage-hud-controls-row">
+              <div className="camera-btn-group" role="group" aria-label="Camera Presets">
               {(
                 [
                   ["WAR_TABLE", t.camWarTable],
@@ -401,6 +483,7 @@ export default function App() {
                 {motionPaused ? t.motionResume : t.motionPause}
               </button>
               <span className="zoom-hint-chip">{t.zoomHint}</span>
+            </div>
             </div>
           </div>
         </div>
