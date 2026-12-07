@@ -1,9 +1,9 @@
 import type { NocActivityPhaseId } from "./nocActivityDirector";
 
 export type GuidedTourStopId =
-  | "chief_architect"
-  | "anycast_globe"
-  | "rpki_shield"
+  | "rpki_turret_console"
+  | "leo_anycast_mesh"
+  | "rpki_laser_seal"
   | "war_table_overview";
 
 export type Vec3Tuple = readonly [number, number, number];
@@ -54,42 +54,42 @@ export interface GuidedTourPoseOut {
 export const GUIDED_TOUR_MAX_DT_SEC = 0.05;
 
 /**
- * 4 bespoke cinematic viewpoints covering every signature feature of the Nomad BGP Anycast
- * Living World stage with 100% clear sightlines and zero tower/actor clipping.
+ * 4 bespoke cinematic viewpoints covering every signature non-human hardware actor of the
+ * Nomad BGP Anycast Living World stage with 100% clear sightlines and zero deck/turret clipping.
  */
 export const GUIDED_TOUR_STOPS: readonly GuidedTourStop[] = [
   {
-    id: "chief_architect",
+    id: "rpki_turret_console",
     index: 0,
     code: "01",
     labelKey: "tourStop0Title",
     phase: "bgp_reroute",
-    pos: [-0.95, 5.55, 6.85],
-    look: [-1.45, 3.15, -2.3],
+    pos: [-2.1, 6.2, 6.45],
+    look: [-1.4, 3.35, -2.25],
     glideDurationSec: 1.15,
     dwellDurationSec: 4.8,
     dwellOrbitAmpRad: 0.045,
   },
   {
-    id: "anycast_globe",
+    id: "leo_anycast_mesh",
     index: 1,
     code: "02",
     labelKey: "tourStop1Title",
     phase: "anycast_flow",
-    pos: [9.4, 6.1, 10.4],
-    look: [0.3, 2.25, 0.9],
+    pos: [9.2, 6.35, 10.6],
+    look: [0.2, 2.75, 0.7],
     glideDurationSec: 1.65,
     dwellDurationSec: 5.0,
     dwellOrbitAmpRad: 0.05,
   },
   {
-    id: "rpki_shield",
+    id: "rpki_laser_seal",
     index: 2,
     code: "03",
     labelKey: "tourStop2Title",
     phase: "rpki_valid",
-    pos: [1.85, 5.45, 7.8],
-    look: [0.45, 2.65, -0.85],
+    pos: [1.85, 5.55, 8.15],
+    look: [0.35, 2.85, -1.05],
     glideDurationSec: 1.6,
     dwellDurationSec: 5.0,
     dwellOrbitAmpRad: 0.055,
@@ -101,7 +101,7 @@ export const GUIDED_TOUR_STOPS: readonly GuidedTourStop[] = [
     labelKey: "tourStop3Title",
     phase: "anycast_flow",
     pos: [0.0, 9.5, 17.6],
-    look: [0.0, 1.9, 1.4],
+    look: [0.0, 2.15, 1.3],
     glideDurationSec: 1.75,
     dwellDurationSec: 5.2,
     dwellOrbitAmpRad: 0.04,

@@ -438,6 +438,51 @@ export class BgpAudioFoleyEngine {
     });
   }
 
+  /** Crisp optical laser-fence lock-on cue when twin RPKI turrets pin AS64512 */
+  public playRpkiLaserFenceLock(): void {
+    if (!this.canEmitFoley()) return;
+    this.triggerTone({
+      freqStart: 1240,
+      freqEnd: 620,
+      type: "sawtooth",
+      delaySec: 0,
+      durationSec: 0.14,
+      peakGain: 0.12,
+      filterFreq: 1480,
+    });
+    this.triggerTone({
+      freqStart: 220,
+      freqEnd: 185,
+      type: "triangle",
+      delaySec: 0.06,
+      durationSec: 0.22,
+      peakGain: 0.16,
+      filterFreq: 360,
+    });
+  }
+
+  /** Orbital LEO satellite downlink handoff + interceptor BGP WITHDRAW pulse */
+  public playLeoSatelliteReroute(): void {
+    if (!this.canEmitFoley()) return;
+    this.triggerTone({
+      freqStart: 1174.66,
+      freqEnd: 1567.98,
+      type: "sine",
+      delaySec: 0,
+      durationSec: 0.14,
+      peakGain: 0.16,
+    });
+    this.triggerTone({
+      freqStart: 783.99,
+      freqEnd: 1046.5,
+      type: "triangle",
+      delaySec: 0.08,
+      durationSec: 0.18,
+      peakGain: 0.15,
+      filterFreq: 1260,
+    });
+  }
+
   /** Subtle telemetry cue when Guided Tour arrives at a new viewpoint */
   public playTourStopCue(stopIndex: number): void {
     if (!this.canEmitFoley()) return;
@@ -452,7 +497,7 @@ export class BgpAudioFoleyEngine {
     });
   }
 
-  /** Phase-aware transition foley router matching the 4 Living NOC phases */
+  /** Phase-aware transition foley router matching the 4 autonomous hardware NOC phases */
   public playPhaseTransition(phase: NocActivityPhaseId): void {
     if (!this.canEmitFoley()) return;
     switch (phase) {
@@ -461,9 +506,11 @@ export class BgpAudioFoleyEngine {
         break;
       case "hijack_cut":
         this.playHijackAlertChime();
+        this.playRpkiLaserFenceLock();
         break;
       case "bgp_reroute":
         this.playFailoverConvergenceChime();
+        this.playLeoSatelliteReroute();
         break;
       case "rpki_valid":
         this.playRpkiValidationSweep();

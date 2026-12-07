@@ -103,30 +103,40 @@ describe("Global NOC Living World Activity Director", () => {
     expect(state.transitionCount).toBe(0);
   });
 
-  it("evaluates distinct visual choreography weights for each phase", () => {
+  it("evaluates distinct non-human hardware choreography weights for each phase", () => {
     const flow = evaluateNocChoreography("anycast_flow", 1.2);
     expect(flow.cyanJetIntensity).toBe(1.0);
     expect(flow.hijackBeaconIntensity).toBe(0);
     expect(flow.goldenRerouteIntensity).toBe(0);
-    expect(flow.commanderGestureMode).toBe("inspect");
+    expect(flow.laserFenceIntensity).toBe(0);
+    expect(flow.leoFailoverMix).toBe(0);
+    expect(flow.defenseMode).toBe("leo_mesh_scan");
+    expect(flow.opticalAccentHex).toBe("#38bdf8");
 
     const hijack = evaluateNocChoreography("hijack_cut", 2.0);
     expect(hijack.hijackBeaconIntensity).toBe(1.0);
     expect(hijack.withdrawalPacketIntensity).toBe(1.0);
-    expect(hijack.commanderGestureMode).toBe("alert_raise");
-    expect(hijack.tabletAccentHex).toBe("#ef4444");
+    expect(hijack.turretLockIntensity).toBe(1.0);
+    expect(hijack.laserFenceIntensity).toBe(1.0);
+    expect(hijack.interceptorEngageIntensity).toBe(1.0);
+    expect(hijack.defenseMode).toBe("laser_fence_lockdown");
+    expect(hijack.opticalAccentHex).toBe("#ef4444");
 
     const reroute = evaluateNocChoreography("bgp_reroute", 3.0);
     expect(reroute.goldenRerouteIntensity).toBe(1.0);
+    expect(reroute.leoFailoverMix).toBe(1.0);
+    expect(reroute.laserFenceIntensity).toBeGreaterThan(0.75);
+    expect(reroute.interceptorEngageIntensity).toBeGreaterThan(0.85);
     expect(reroute.packetSpeedScale).toBeGreaterThan(1.5);
     expect(reroute.packetDropPct).toBe(0);
-    expect(reroute.commanderGestureMode).toBe("reroute_sweep");
-    expect(reroute.tabletAccentHex).toBe("#f59e0b");
+    expect(reroute.defenseMode).toBe("interceptor_reroute");
+    expect(reroute.opticalAccentHex).toBe("#f59e0b");
 
     const rpki = evaluateNocChoreography("rpki_valid", 2.5);
     expect(rpki.rpkiCrownIntensity).toBe(1.0);
     expect(rpki.hijackBeaconIntensity).toBe(0);
-    expect(rpki.commanderGestureMode).toBe("rpki_confirm");
-    expect(rpki.tabletAccentHex).toBe("#10b981");
+    expect(rpki.turretLockIntensity).toBeGreaterThan(0.85);
+    expect(rpki.defenseMode).toBe("rpki_cryptographic_seal");
+    expect(rpki.opticalAccentHex).toBe("#10b981");
   });
 });

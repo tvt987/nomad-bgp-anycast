@@ -6,11 +6,11 @@ export type NocActivityPhaseId =
 
 export type NocPhaseTone = "cyan" | "crimson" | "amber" | "emerald";
 
-export type CommanderGestureMode =
-  | "inspect"
-  | "alert_raise"
-  | "reroute_sweep"
-  | "rpki_confirm";
+export type HardwareDefenseMode =
+  | "leo_mesh_scan"
+  | "laser_fence_lockdown"
+  | "interceptor_reroute"
+  | "rpki_cryptographic_seal";
 
 export interface NocPhaseSimulationPreset {
   readonly hijackActive: boolean;
@@ -29,7 +29,7 @@ export interface NocActivityPhaseSpec {
   readonly convergenceMs: number;
   readonly packetDropPct: number;
   readonly accentHex: string;
-  readonly gestureMode: CommanderGestureMode;
+  readonly defenseMode: HardwareDefenseMode;
   readonly simulation: NocPhaseSimulationPreset;
 }
 
@@ -49,8 +49,12 @@ export interface NocChoreographyFrame {
   readonly hijackBeaconIntensity: number;
   readonly goldenRerouteIntensity: number;
   readonly rpkiCrownIntensity: number;
-  readonly commanderGestureMode: CommanderGestureMode;
-  readonly tabletAccentHex: string;
+  readonly turretLockIntensity: number;
+  readonly laserFenceIntensity: number;
+  readonly leoFailoverMix: number;
+  readonly interceptorEngageIntensity: number;
+  readonly defenseMode: HardwareDefenseMode;
+  readonly opticalAccentHex: string;
   readonly convergenceMs: number;
   readonly packetDropPct: number;
 }
@@ -67,7 +71,7 @@ export const NOC_ACTIVITY_PHASES: readonly NocActivityPhaseSpec[] = [
     convergenceMs: 14.2,
     packetDropPct: 0.0,
     accentHex: "#38bdf8",
-    gestureMode: "inspect",
+    defenseMode: "leo_mesh_scan",
     simulation: {
       hijackActive: false,
       enforceRpkiRov: true,
@@ -85,7 +89,7 @@ export const NOC_ACTIVITY_PHASES: readonly NocActivityPhaseSpec[] = [
     convergenceMs: 820.0,
     packetDropPct: 82.0,
     accentHex: "#ef4444",
-    gestureMode: "alert_raise",
+    defenseMode: "laser_fence_lockdown",
     simulation: {
       hijackActive: true,
       enforceRpkiRov: false,
@@ -103,7 +107,7 @@ export const NOC_ACTIVITY_PHASES: readonly NocActivityPhaseSpec[] = [
     convergenceMs: 78.4,
     packetDropPct: 0.0,
     accentHex: "#f59e0b",
-    gestureMode: "reroute_sweep",
+    defenseMode: "interceptor_reroute",
     simulation: {
       hijackActive: false,
       enforceRpkiRov: true,
@@ -121,7 +125,7 @@ export const NOC_ACTIVITY_PHASES: readonly NocActivityPhaseSpec[] = [
     convergenceMs: 14.2,
     packetDropPct: 0.0,
     accentHex: "#10b981",
-    gestureMode: "rpki_confirm",
+    defenseMode: "rpki_cryptographic_seal",
     simulation: {
       hijackActive: true,
       enforceRpkiRov: true,
@@ -236,9 +240,13 @@ export function evaluateNocChoreography(
         withdrawalPacketIntensity: 0.0,
         hijackBeaconIntensity: 0.0,
         goldenRerouteIntensity: 0.0,
-        rpkiCrownIntensity: 0.24,
-        commanderGestureMode: spec.gestureMode,
-        tabletAccentHex: spec.accentHex,
+        rpkiCrownIntensity: 0.28,
+        turretLockIntensity: 0.35,
+        laserFenceIntensity: 0.0,
+        leoFailoverMix: 0.0,
+        interceptorEngageIntensity: 0.2,
+        defenseMode: spec.defenseMode,
+        opticalAccentHex: spec.accentHex,
         convergenceMs: spec.convergenceMs,
         packetDropPct: spec.packetDropPct,
       };
@@ -252,8 +260,12 @@ export function evaluateNocChoreography(
         hijackBeaconIntensity: 1.0,
         goldenRerouteIntensity: 0.08,
         rpkiCrownIntensity: 0.0,
-        commanderGestureMode: spec.gestureMode,
-        tabletAccentHex: spec.accentHex,
+        turretLockIntensity: 1.0,
+        laserFenceIntensity: 1.0,
+        leoFailoverMix: 0.65,
+        interceptorEngageIntensity: 1.0,
+        defenseMode: spec.defenseMode,
+        opticalAccentHex: spec.accentHex,
         convergenceMs: spec.convergenceMs,
         packetDropPct: spec.packetDropPct,
       };
@@ -266,9 +278,13 @@ export function evaluateNocChoreography(
         withdrawalPacketIntensity: 0.28,
         hijackBeaconIntensity: 0.85,
         goldenRerouteIntensity: 1.0,
-        rpkiCrownIntensity: 0.36,
-        commanderGestureMode: spec.gestureMode,
-        tabletAccentHex: spec.accentHex,
+        rpkiCrownIntensity: 0.42,
+        turretLockIntensity: 0.88,
+        laserFenceIntensity: 0.84,
+        leoFailoverMix: 1.0,
+        interceptorEngageIntensity: 0.94,
+        defenseMode: spec.defenseMode,
+        opticalAccentHex: spec.accentHex,
         convergenceMs: spec.convergenceMs,
         packetDropPct: spec.packetDropPct,
       };
@@ -282,8 +298,12 @@ export function evaluateNocChoreography(
         hijackBeaconIntensity: 0.0,
         goldenRerouteIntensity: 0.22,
         rpkiCrownIntensity: 1.0,
-        commanderGestureMode: spec.gestureMode,
-        tabletAccentHex: spec.accentHex,
+        turretLockIntensity: 0.92,
+        laserFenceIntensity: 0.32,
+        leoFailoverMix: 0.12,
+        interceptorEngageIntensity: 0.48,
+        defenseMode: spec.defenseMode,
+        opticalAccentHex: spec.accentHex,
         convergenceMs: spec.convergenceMs,
         packetDropPct: spec.packetDropPct,
       };

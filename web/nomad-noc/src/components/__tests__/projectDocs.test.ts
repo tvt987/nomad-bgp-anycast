@@ -37,14 +37,26 @@ describe("Wave 18 Standalone Project Documentation Dossier & Pure JSX Parser", (
     expect(overview.content).toContain("1,650 Gbps");
     expect(overview.content).toContain("82.0%");
     expect(overview.content).toContain("livingNocActors.ts");
+    expect(overview.content).toContain("rpki-turret-nw");
+    expect(overview.content).toContain("leo-satellite");
+    expect(overview.content).toContain("interceptor-drone");
 
     // 02 User Guide
     expect(guide.content).toContain("Ctrl + Scroll");
-    expect(guide.content).toContain("Anycast Flow");
-    expect(guide.content).toContain("Hijack / Cut");
-    expect(guide.content).toContain("BGP Reroute");
-    expect(guide.content).toContain("RPKI Valid");
+    expect(guide.content).toContain("LEO Anycast Mesh");
+    expect(guide.content).toContain("AS64512 Hijack");
+    expect(guide.content).toContain("Laser Quarantine");
+    expect(guide.content).toContain("Global RPKI Seal");
     expect(guide.content).toContain("RFC 8326");
+
+    // Zero human actor remnants across all 4 docs
+    const forbiddenHumanDocRe =
+      /Hero NOC Commander|Routing Specialist|Chief Network Architect|Chuyên Viên Định Tuyến|Chỉ Huy Tác Chiến Mạng|cử chỉ con người|nhân vật NOC|nhân vật 3D/i;
+    for (const doc of PROJECT_DOCS) {
+      expect(forbiddenHumanDocRe.test(doc.content), `Human actor reference in ${doc.filename}`).toBe(
+        false
+      );
+    }
 
     // 03 Tech Architecture
     expect(arch.content).toContain("react@^18.3.1");

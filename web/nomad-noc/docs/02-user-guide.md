@@ -1,8 +1,8 @@
 # 02. Hướng Dẫn Sử Dụng / Interactive User Guide
 
-> Tài liệu hướng dẫn từng bước cách vận hành **Nomad BGP Anycast NOC Studio** từ thanh tiêu đề, tương tác trực tiếp trên bàn tác chiến 3D cong 110 độ, kịch bản Living NOC, phòng tác chiến RPKI cho tới 4 phân hệ phân tích chuyên sâu và chạy backend `.NET 10`.
+> Tài liệu hướng dẫn từng bước cách vận hành **Nomad BGP Anycast NOC Studio** từ thanh tiêu đề, tương tác trực tiếp trên bàn tác chiến 3D cong 110 độ, kịch bản Trục Quang Tự Trị (Living Backbone), phòng tác chiến RPKI cho tới 4 phân hệ phân tích chuyên sâu và chạy backend `.NET 10`.
 >
-> Step-by-step operational walkthrough covering the Masthead controls, 3D Curved War-Table manipulation, Living NOC choreography phases, RPKI War Room rail, 4 deep BGP workbenches, and local `.NET 10` API execution.
+> Step-by-step operational walkthrough covering the Masthead controls, 3D Curved War-Table manipulation, Living Backbone autonomous hardware choreography phases, RPKI War Room rail, 4 deep BGP workbenches, and local `.NET 10` API execution.
 
 ---
 
@@ -28,12 +28,13 @@ Thanh tiêu đề (`.noc-masthead`) nằm cố định phía trên bàn 3D và c
 2. **Thu phóng chống kẹt cuộn trang (Rule 12 Anti-Scroll-Trap)**:
    - Cuộn chuột bình thường (`Wheel`) sẽ **cuộn trang web tự nhiên** xuống các bảng phân tích sâu.
    - Giữ **`Ctrl + Scroll`** (hoặc `Meta/Alt + Scroll`), hoặc bấm nút **`+` / `-`** trên thanh điều khiển đáy sân khấu để thu phóng 3D (`0.58x` đến `1.55x`).
-3. **4 Góc Máy Chuẩn (Camera Presets)**:
-   - `War-Table`: Góc toàn cảnh 110 độ nhìn trọn cả 8 PoP (`SJC/IAD` trái -> `LON/AMS/FRA/AS64512` giữa -> `SIN/SGN/TYO` phải) cùng 2 nhân vật NOC.
-   - `AS64512 Macro`: Cận cảnh xoáy plasma đỏ `AS64512` và hành lang Châu Âu (`FRA/AMS/LON`). Tự động kích hoạt khi bật `AS Cutaway`.
+3. **4 Góc Máy Chuẩn (Camera Presets) & Tham Quan Camera 4 Điểm (`Tour`, phím `T`)**:
+   - `War-Table`: Góc toàn cảnh 110 độ nhìn trọn cả 8 PoP (`SJC/IAD` trái -> `LON/AMS/FRA/AS64512` giữa -> `SIN/SGN/TYO` phải), cặp Tháp Laser RPKI, Bàn Route-Reflector, 3 Drone đánh chặn và 3 Vệ tinh LEO quỹ đạo.
+   - `AS64512 Macro`: Cận cảnh xoáy plasma đỏ `AS64512`, hàng rào laser RPKI và hành lang Châu Âu (`FRA/AMS/LON`). Tự động kích hoạt khi bật `AS Cutaway`.
    - `Pacific-EU`: Góc nghiêng dọc vành đai Thái Bình Dương -- Châu Âu.
    - `Top-Down Aerial`: Góc nhìn bản đồ chiến thuật từ trên cao.
-4. **Đặt lại & Tạm dừng**: Bấm `Reset` (hoặc phím `R`) để đưa camera về góc chuẩn; bấm `Pause / Play` (hoặc phím `Space`) để đóng băng/chạy lại mô phỏng 3D.
+   - **Guided Camera Tour (`Tour`)**: Tự động trượt mượt C2 smootherstep qua 4 điểm nhấn điện ảnh: `01 RPKI Turret & Interceptor Drone`, `02 LEO Satellites & Anycast Mesh`, `03 RPKI Laser-Fence & ROA Seal`, `04 BGP War-Table & LEO Overview`.
+4. **Đặt lại, Âm Thanh & Tạm dừng**: Bấm `Reset` (hoặc phím `R`) để đưa camera về góc chuẩn; bấm `Sound: OFF/ON` (phím `M`) để bật âm thanh mô phỏng Web Audio (tắt mặc định, phản ứng theo khóa laser RPKI & đảo kênh vệ tinh LEO); bấm `Pause / Play` (phím `Space`) để đóng băng/chạy lại mô phỏng 3D.
 
 ### Tương Tác Raycast Trực Tiếp Trên 3D / Direct 3D Raycast Manipulation
 - **Di chuột (Hover) lên tháp PoP hoặc xoáy `AS64512`**: Hiển thị thẻ chú thích không gian (Spatial Callout Card) kèm đường dẫn nét đứt SVG chỉ rõ tên IXP, lưu lượng `Gbps / Capacity`, độ trễ hiệu dụng (`ms`) và trạng thái (`HEALTHY`, `RPKI ROV SHIELDED`, `PREPEND`, `DRAINED`, `HIJACKED`).
@@ -42,16 +43,16 @@ Thanh tiêu đề (`.noc-masthead`) nằm cố định phía trên bàn 3D và c
 
 ---
 
-## 3. Điều Phối Kịch Bản Living NOC / Living NOC Routing Bar (4 Phases)
+## 3. Điều Phối Kịch Bản Trục Quang Tự Trị / Living Backbone Routing Bar (4 Phases)
 
-Thanh `LIVING NOC` (`.noc-director-bar`) ở cạnh dưới sân khấu 3D cho phép chuyển đổi 4 pha diễn hoạt đồng bộ giữa nhân vật 3D, luồng hạt và trạng thái mô phỏng BGP:
+Thanh `LIVING BACKBONE` / `TRỤC QUANG TỰ TRỊ` (`.noc-director-bar`) ở cạnh dưới sân khấu 3D cho phép chuyển đổi 4 pha diễn hoạt đồng bộ giữa cặp Tháp Laser RPKI, 3 Vệ tinh LEO, 3 Drone đánh chặn, luồng hạt và trạng thái mô phỏng BGP:
 
-| Pha / Phase | Thời Lượng | Cử Chỉ Chỉ Huy 3D | Trạng Thái Mô Phỏng Tự Động Kích Hoạt | Hiệu Ứng Thị Giác Chính |
+| Pha / Phase | Thời Lượng | Chế Độ Khí Tài Tự Trị (`defenseMode`) | Trạng Thái Mô Phỏng Tự Động Kích Hoạt | Hiệu Ứng Thị Giác Chính |
 | --- | --- | --- | --- | --- |
-| `01 Anycast Flow` | `7.5 s` | `inspect` (quan sát bàn) | Sạch (`hijack=OFF`, `ROV=ON`, `ASPA=ON`, `drained=[]`) | `32` tia quang xanh lưu chuyển đều, hội tụ `14.2 ms` |
-| `02 Hijack / Cut` | `6.5 s` | `alert_raise` (giơ tay cảnh báo) | Tấn công (`hijack=ON`, `ROV=OFF`, `ASPA=OFF`) | Xoáy đỏ `AS64512`, cảnh báo đứt cáp `FRA <-> SIN`, `16` gói withdrawal, `82.0%` blackhole |
-| `03 BGP Reroute` | `7.5 s` | `reroute_sweep` (quét tay chuyển hướng) | Xả tải `FRA` (`drained=["FRA"]`, `ROV=ON`) | `8` vòng cung vàng kim + `20` tia gói tin vượt qua nút lỗi trong `78.4 ms`, `0%` drop |
-| `04 RPKI Valid` | `7.5 s` | `rpki_confirm` (xác nhận khóa lưới) | Chặn thành công (`hijack=ON`, `ROV=ON`, `ASPA=ON`) | Sóng quét mật mã ngọc lục bảo lan tỏa mặt bàn, vương miện RPKI & hào quang khóa chặt 8 PoP (`14.2 ms`) |
+| `01 LEO Anycast Mesh` | `7.5 s` | `leo_mesh_scan` (quét lưới quang sạch) | Sạch (`hijack=OFF`, `ROV=ON`, `ASPA=ON`, `drained=[]`) | `3` vệ tinh LEO chiếu đường xuống vàng, cặp tháp RPKI quét xác thực `8` PoP, `32` tia quang xanh (`14.2 ms`) |
+| `02 AS64512 Hijack` | `6.5 s` | `laser_fence_lockdown` (khóa hàng rào laser đỏ) | Tấn công (`hijack=ON`, `ROV=OFF`, `ASPA=OFF`) | Cặp tháp RPKI khóa chùm laser đỏ `INVALID` dựng lồng hàng rào lục giác quanh `AS64512`, `3` drone đánh chặn bao vây, `16` gói withdrawal (`82.0%` blackhole) |
+| `03 Laser Quarantine` | `7.5 s` | `interceptor_reroute` (cách ly & chuyển tuyến drone) | Xả tải `FRA` (`drained=["FRA"]`, `ROV=ON`) | Hàng rào laser giữ chặt `AS64512`, vệ tinh LEO đảo kênh từ `FRA` sang `LON`/`SIN`, drone phát vòng xung `BGP WITHDRAW` hộ tống `8` vòng cung vàng `<80ms` (`78.4 ms`, `0%` drop) |
+| `04 Global RPKI Seal` | `7.5 s` | `rpki_cryptographic_seal` (niêm phong mật mã lục bảo) | Chặn thành công (`hijack=ON`, `ROV=ON`, `ASPA=ON`) | Sóng quét mật mã lục bảo lan tỏa mặt bàn, cặp tháp RPKI & vương miện lục bảo khóa chặt `8` PoP (`14.2 ms`) |
 
 - Bấm **`Auto-Cycle` (`Tự Động`)** để hệ thống tự động tuần hoàn liên tục qua cả 4 pha (chu kỳ `29.0 s`). Bấm chọn thủ công một pha bất kỳ sẽ khóa tại pha đó và tắt `Auto-Cycle`.
 

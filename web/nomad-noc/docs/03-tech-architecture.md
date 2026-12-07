@@ -11,7 +11,7 @@
 | Lớp / Layer | Công Nghệ & Phiên Bản Thực Tế / Exact Versions | Vai Trò Trong Hệ Thống / Role |
 | --- | --- | --- |
 | **Frontend UI** | `react@^18.3.1`, `react-dom@^18.3.1`, `typescript@^5.7.3` (`strict: true`, `noUnusedLocals`, `noUnusedParameters`) | Giao diện NOC song ngữ `EN/VI`, lazy code-splitting, Zero-HTML-injection |
-| **3D Graphics Engine** | `three@^0.172.0` (`@types/three@^0.172.0`), WebGL2, 5 custom GLSL shaders | Bàn tác chiến cong 110 độ, 7 PBR stacks, 2 PMREM IBL, Living World 3D actors |
+| **3D Graphics Engine** | `three@^0.172.0` (`@types/three@^0.172.0`), WebGL2, 5 custom GLSL shaders | Bàn tác chiến cong 110 độ, 7 PBR stacks, 2 PMREM IBL, khí tài 3D tự trị (Tháp Laser RPKI, Vệ tinh LEO, Drone) |
 | **Build & Bundler** | `vite@^6.2.0`, `@vitejs/plugin-react@^4.3.4`, Rollup `manualChunks` (`es2022`) | Chia chunk tách biệt `react-vendor`, `three-core`, `workbench-deep`, `ProjectDocsDrawer` |
 | **Frontend Test** | `vitest@^3.0.7` (`environment: "node"`) | Kiểm thử thuật toán BGP/RPKI/Failover, đồ họa, mượt 60 FPS, Living Director & Docs |
 | **Backend Engine** | `.NET 10.0` (`net10.0`), ASP.NET Core Minimal API (`NomadBgp.Api` + `NomadBgp.Core`), `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<AnalysisLevel>latest</AnalysisLevel>` | 5 Singleton engines + 8 REST endpoints chuẩn hóa `OpenAPI 3.1.0` (`openapi/openapi.yaml`) |
@@ -101,7 +101,7 @@ Dự án áp dụng mô hình **Deterministic Dual-Runtime Twin**: cùng một �
 Toàn bộ vòng đời WebGL2 được điều phối tập trung trong `src/graphics/studioStageRuntime.ts` theo các nguyên tắc khắt khe:
 
 1. **Tuyệt Đối 0 `PointLight` (Zero PointLights)**:
-   - Sân khấu chỉ dùng đúng **`1` Key `DirectionalLight` (đổ bóng) + `1` Rim `DirectionalLight` + `1` `HemisphereLight`** kết hợp môi trường IBL PMREM và độ phát quang nhẹ (`emissive`) trên nhân vật/màn hình. Điều này giữ chi phí fragment shader ở mức tối thiểu trên cả iGPU lẫn SwiftShader.
+   - Sân khấu chỉ dùng đúng **`1` Key `DirectionalLight` (đổ bóng) + `1` Rim `DirectionalLight` + `1` `HemisphereLight`** kết hợp môi trường IBL PMREM và độ phát quang nhẹ (`emissive`) trên cặp tháp quang học RPKI, vệ tinh LEO, drone đánh chặn và màn hình Route-Reflector. Điều này giữ chi phí fragment shader ở mức tối thiểu trên cả iGPU lẫn SwiftShader.
 2. **Phát Hiện Tầng Phần Cứng Tự Động (`detectRenderTier`)**:
    - **`high-gpu`**: `maxDpr <= 1.5` (`<= 1.25` trên GPU tích hợp), shadow map `2048x2048` `PCFSoftShadowMap`. Nếu phát hiện 6 khung hình liên tiếp `> 24ms`, `stepDownHardwareQuality()` tự động hạ tỷ lệ `hwDprScale` (`0.85 -> 0.72`) và khóa `shadowMap.autoUpdate = false`.
    - **`balanced-swiftshader`**: Nhận diện trình dựng phần mềm (`swiftshader|llvmpipe|mesa|swrast`), ép `maxDpr = 1.0`, shadow map `512x512` `PCFShadowMap`, `shadowAutoUpdate = false`, giãn nhịp `140 ms`, và chèn hàng rào đồng bộ không chặn **`WebGL2 fenceSync`** (`SYNC_GPU_COMMANDS_COMPLETE`) ngăn hàng đợi lệnh GPU bị nghẽn.

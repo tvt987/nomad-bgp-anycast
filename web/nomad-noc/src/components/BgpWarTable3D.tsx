@@ -94,8 +94,9 @@ interface CameraTargetSpec {
 }
 
 // Wide panoramic framing showing ALL 110 deg (SJC/IAD left -> LON/AMS/FRA/AS64512 center -> SIN/SGN/TYO right)
+// plus Twin RPKI Laser-Fence Turrets, Route Console, Interceptor Drones & Orbiting LEO Relay Satellites
 const CAMERA_PRESETS: Readonly<Record<CameraPreset, CameraTargetSpec>> = {
-  WAR_TABLE: { pos: [0.0, 9.5, 17.6], look: [0.0, 1.9, 1.4] },
+  WAR_TABLE: { pos: [0.0, 9.5, 17.6], look: [0.0, 2.15, 1.3] },
   HIJACK_MACRO: { pos: [2.4, 5.2, 6.2], look: [1.4, 2.3, -0.5] },
   PACIFIC_EU_RIM: { pos: [12.4, 6.6, 11.4], look: [1.4, 2.0, 1.4] },
   TOP_DOWN: { pos: [0.0, 18.4, 5.8], look: [0.0, 1.85, 1.5] },
@@ -1032,8 +1033,9 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       deckGroup.add(hijackArcsMesh);
 
       // -----------------------------------------------------------------------
-      // 8. Wave 18 Living World NOC Actors (Commander, Specialist, Fiber Jets,
-      //    Hijack/Cut Beacon, Golden <80ms Reroute Arcs & Emerald RPKI Crown)
+      // 8. Autonomous Non-Human Backbone Actors (Twin RPKI Laser-Fence Turrets,
+      //    Cryptographic Route Console, 3 LEO Relay Satellites, 3 Interceptor Drones,
+      //    Fiber Jets, Hijack/Cut Beacon, Golden <80ms Reroute Arcs & RPKI Crown)
       // -----------------------------------------------------------------------
       const livingActors = createLivingNocActors({
         registry,
@@ -1486,14 +1488,30 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
           ? 0.25
           : Math.min(0.05, dt > 0 ? dt : 0.05);
         if (actorStepTotal <= 0) {
-          livingActors.update(0, elapsedSec, s.activityPhase, phaseElapsedSec, s.lightingMode);
+          livingActors.update(
+            0,
+            elapsedSec,
+            s.activityPhase,
+            phaseElapsedSec,
+            s.lightingMode,
+            s.drainedPops,
+            currentDeckLift
+          );
         } else {
           let actorRem = actorStepTotal;
           while (actorRem > 1e-5) {
             const sub = actorRem > 0.05 ? 0.05 : actorRem;
             actorRem -= sub;
             phaseElapsedSec += sub;
-            livingActors.update(sub, elapsedSec, s.activityPhase, phaseElapsedSec, s.lightingMode);
+            livingActors.update(
+              sub,
+              elapsedSec,
+              s.activityPhase,
+              phaseElapsedSec,
+              s.lightingMode,
+              s.drainedPops,
+              currentDeckLift
+            );
           }
         }
 

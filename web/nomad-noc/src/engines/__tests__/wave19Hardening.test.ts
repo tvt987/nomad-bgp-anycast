@@ -8,7 +8,15 @@ import tab02SrcRaw from "../../components/Tab02BestPathInspector.tsx?raw";
 import tab04SrcRaw from "../../components/Tab04ConfigExport.tsx?raw";
 import workbenchSrcRaw from "../../components/WorkbenchDeep.tsx?raw";
 import runtimeSrcRaw from "../../graphics/studioStageRuntime.ts?raw";
+import livingActorsSrcRaw from "../../graphics/livingNocActors.ts?raw";
+import directorSrcRaw from "../nocActivityDirector.ts?raw";
+import tourSrcRaw from "../bgpGuidedTour.ts?raw";
+import translationsSrcRaw from "../../i18n/translations.ts?raw";
 import cssSrcRaw from "../../index.css?raw";
+import { GLOBAL_POPS } from "../../engine/topology";
+import { createLivingNocActors } from "../../graphics/livingNocActors";
+import { DisposableRegistry } from "../../graphics/proceduralPbrFoundry";
+import { latLonToWarTable } from "../../graphics/warTableReliefTexture";
 import {
   filterEagerModulePreloadDeps,
   LAZY_PRELOAD_EXCLUDE_PATTERNS,
@@ -404,8 +412,10 @@ describe("Wave 19G: Opt-In Procedural Web Audio Global BGP NOC Foley", () => {
     audio.playPhaseTransition("hijack_cut");
     audio.playPhaseTransition("bgp_reroute");
     audio.playPhaseTransition("rpki_valid");
+    audio.playRpkiLaserFenceLock();
+    audio.playLeoSatelliteReroute();
     audio.playTourStopCue(1);
-    expect(mock.getLastCtx()!.oscCount).toBeGreaterThan(beforeOscs + 6);
+    expect(mock.getLastCtx()!.oscCount).toBeGreaterThan(beforeOscs + 10);
 
     audio.dispose();
   });
@@ -450,9 +460,86 @@ describe("Wave 19G: Opt-In Procedural Web Audio Global BGP NOC Foley", () => {
       audio.playRpkiValidationSweep();
       audio.playHijackAlertChime();
       audio.playFailoverConvergenceChime();
+      audio.playRpkiLaserFenceLock();
+      audio.playLeoSatelliteReroute();
       audio.playTourStopCue(2);
       audio.setSilenceReason("hidden", true);
       audio.dispose();
     }).not.toThrow();
+  });
+});
+
+describe("Wave 21D: Context-Authentic Non-Human Backbone Actors & Zero Human Remnants", () => {
+  it("contains ZERO human figure builders, anatomy meshes, or human NOC officer references across stage/director/tour/i18n", () => {
+    const forbiddenHumanCodeRe =
+      /HumanActorRig|HumanBuildSpec|buildNocHumanActor|CommanderGestureMode|commanderGestureMode|chief_architect|Chief Network Architect|Chỉ Huy Mạng|Chuyên Viên|cranium|sclera|leftBrow|rightBrow|torsoPivot|headsetLedMat/i;
+
+    expect(livingActorsSrcRaw).not.toMatch(forbiddenHumanCodeRe);
+    expect(directorSrcRaw).not.toMatch(forbiddenHumanCodeRe);
+    expect(tourSrcRaw).not.toMatch(forbiddenHumanCodeRe);
+    expect(translationsSrcRaw).not.toMatch(forbiddenHumanCodeRe);
+    expect(livingActorsSrcRaw).not.toMatch(/new\s+(?:THREE\.)?PointLight\s*\(/);
+  });
+
+  it("frames RPKI Laser-Fence Optical Turret, Route Console & Interceptor Drone on Tour Stop 01", () => {
+    const stop0 = GUIDED_TOUR_STOPS[0];
+    expect(stop0.id).toBe("rpki_turret_console");
+    expect(stop0.phase).toBe("bgp_reroute");
+    expect(TRANSLATIONS.en[stop0.labelKey]).toContain("RPKI Turret");
+    expect(TRANSLATIONS.en[stop0.labelKey]).toContain("Interceptor Drone");
+    expect(TRANSLATIONS.vi[stop0.labelKey]).toContain("Tháp Laser RPKI");
+  });
+
+  it("instantiates Twin RPKI Turrets, Route Console, Laser Fence, 3 LEO Satellites & 3 Interceptor Drones and updates across all 4 phases cleanly", () => {
+    const registry = new DisposableRegistry();
+    const popWorldPositions = new Map<string, THREE.Vector3>();
+    for (const pop of GLOBAL_POPS) {
+      const surf = latLonToWarTable(pop.latitude, pop.longitude, 0.03);
+      popWorldPositions.set(pop.code, new THREE.Vector3(surf.x, surf.y, surf.z));
+    }
+
+    const rig = createLivingNocActors({ registry, popWorldPositions });
+
+    expect(rig.floorGroup.getObjectByName("rpki-turret-nw")).toBeDefined();
+    expect(rig.floorGroup.getObjectByName("rpki-turret-ne")).toBeDefined();
+    expect(rig.floorGroup.getObjectByName("rpki-route-console")).toBeDefined();
+    expect(rig.floorGroup.getObjectByName("leo-satellite-0")).toBeDefined();
+    expect(rig.floorGroup.getObjectByName("leo-satellite-1")).toBeDefined();
+    expect(rig.floorGroup.getObjectByName("leo-satellite-2")).toBeDefined();
+    expect(rig.floorGroup.getObjectByName("leo-isl-west")).toBeDefined();
+    expect(rig.floorGroup.getObjectByName("leo-isl-east")).toBeDefined();
+
+    expect(rig.deckOverlayGroup.getObjectByName("rpki-laser-fence")).toBeDefined();
+    expect(rig.deckOverlayGroup.getObjectByName("interceptor-drone-0")).toBeDefined();
+    expect(rig.deckOverlayGroup.getObjectByName("interceptor-drone-1")).toBeDefined();
+    expect(rig.deckOverlayGroup.getObjectByName("interceptor-drone-2")).toBeDefined();
+
+    const phases = ["anycast_flow", "hijack_cut", "bgp_reroute", "rpki_valid"] as const;
+    let t = 0;
+    for (const phase of phases) {
+      for (let step = 0; step < 12; step++) {
+        t += 0.05;
+        rig.update(
+          0.05,
+          t,
+          phase,
+          step * 0.25,
+          step % 2 === 0 ? "nocturne" : "daylight",
+          phase === "bgp_reroute" ? ["FRA"] : [],
+          phase === "hijack_cut" ? 0.45 : 0
+        );
+      }
+    }
+
+    const drone0 = rig.deckOverlayGroup.getObjectByName("interceptor-drone-0")!;
+    const sat1 = rig.floorGroup.getObjectByName("leo-satellite-1")!;
+    expect(Number.isFinite(drone0.position.x)).toBe(true);
+    expect(Number.isFinite(drone0.position.y)).toBe(true);
+    expect(Number.isFinite(drone0.position.z)).toBe(true);
+    expect(Number.isFinite(sat1.position.y)).toBe(true);
+    expect(sat1.position.y).toBeGreaterThan(4.5);
+
+    rig.dispose();
+    registry.disposeAll();
   });
 });

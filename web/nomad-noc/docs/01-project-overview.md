@@ -16,7 +16,7 @@ Giao thức định tuyến liên miền **BGP-4 (RFC 4271)** là xương sống
 3. **Chuyển mạch PoP Anycast thiếu mô hình năng lực (Cascading Overload on PoP Failover)**: Khi rút tuyến bảo trì một điểm hiện diện (PoP) tại IXP lớn (như `FRA` DE-CIX Frankfurt) hoặc đứt cáp quang biển (`FRA <-> SIN`), nếu không mô phỏng trước sức chứa khả dụng và độ trễ xuyên lục địa, lưu lượng tràn sang các PoP lân cận (`AMS`, `LON`) dễ gây quá tải dây chuyền.
 
 ### English
-**Border Gateway Protocol version 4 (BGP-4, RFC 4271)** underpins global inter-domain routing yet lacks native cryptographic verification of prefix ownership or `AS_PATH` authenticity. Production Anycast operators face three critical failure modes:
+**Border Gateway Protocol version 4 (BGP-4, RFC 4271)** underpins global inter-domain routing yet lacks native cryptographic verification of prefix ownership or `AS_PATH` authenticity. Production Anycast networks face three critical failure modes:
 
 1. **More-Specific Prefix Hijacking (`/24` Origin Hijack)**: A rogue Autonomous System (`AS64512`) announcing `203.0.113.0/24` against `AS65001`'s `/23` aggregate (`203.0.112.0/23`) siphons global traffic via longest-prefix match and shorter hop counts within seconds.
 2. **Forged-Origin Path Leaks (`AS64512 65001`)**: An adversary appending the legitimate origin ASN (`AS65001`) bypasses standalone **RPKI Route Origin Validation (RFC 6811)**, requiring cryptographic upstream provider verification via **ASPA**.
@@ -58,12 +58,13 @@ Hệ thống mô hình hóa chính xác **8 PoP IXP Tier-1**, **12 tuyến cáp 
 
 ---
 
-## 4. Thế Giới Sống 3D Trong NOC / Living World 3D Actors
+## 4. Hệ Sinh Thái Phần Cứng Tự Trị 3D / Autonomous Non-Human Backbone Actors
 
-Module `livingNocActors.ts` kết hợp bộ điều phối `nocActivityDirector.ts` biến sân khấu 3D thành phòng điều hành mạng sống động theo 4 pha kịch bản:
+Module `livingNocActors.ts` kết hợp bộ điều phối `nocActivityDirector.ts` biến sân khấu 3D thành trục xương sống Internet tự trị sống động với 3 tổ hợp khí tài phần cứng chuyên biệt (hoàn toàn không dùng hình nộm hoạt hình), phản ứng đồng bộ theo 4 pha kịch bản:
 
-- **Chỉ Huy Tác Chiến Mạng Toàn Cầu (Hero NOC Commander)**: Đứng trên bục chỉ huy Tây Bắc (`NW Dais`), mang tai nghe đàm thoại LED, tay trái cầm máy tính bảng RPKI ROA phát sáng (vẽ bằng `DataTexture` độ nét cao), tay phải đeo vòng lệnh holographic điều phối cử chỉ theo 4 trạng thái (`inspect`, `alert_raise`, `reroute_sweep`, `rpki_confirm`) kèm nhịp thở và chớp mắt tự nhiên.
-- **Chuyên Viên Định Tuyến NOC (Supporting NOC Routing Specialist)**: Trực chiến bên bàn điều khiển 2 màn hình phía Đông Bắc (`NE Telemetry Console`), tự động tăng tốc thao tác nhập lệnh khi xảy ra sự cố đứt cáp hoặc BGP hijack.
+- **Cặp Tháp Quang Học Hàng Rào Laser RPKI ROA & Bàn Xác Thực Mật Mã (Twin RPKI ROA Laser-Fence Optical Turrets & Cryptographic Route-Reflector Console)**: Đặt trên bệ titan-obsidian và đồng champagne ở vành đai Tây Bắc (`rpki-turret-nw`) và Đông Bắc (`rpki-turret-ne`) cạnh bàn Route-Reflector 3 màn hình có lăng kính ROA xoay tự do (`rpki-route-console`). Khớp gimbal 2 trục (azimuth + pitch) cùng thấu kính sapphire đa diện tự động quét tia xác thực lục bảo qua các tuyến AS sạch, lập tức khóa chùm laser đỏ thẫm `INVALID` dựng lồng hàng rào laser lục giác (`rpki-laser-fence`) cô lập `AS64512` khi xảy ra hijack.
+- **3 Vệ Tinh Chuyển Tiếp Trục Quang Quỹ Đạo Thấp (Orbiting LEO Backbone Relay Satellites)**: Chế tác từ thân lõi lá vàng MLI, cánh pin quang điện xanh sapphire có lưới tế bào thủ tục và đĩa thu phát quang hướng tâm (`leo-satellite-0..2`). Duy trì liên kết laser liên vệ tinh (ISL) và chiếu tia đường xuống vàng mảnh tới các trạm Anycast PoP Tier-1 (`IAD/SJC`, `FRA/LON`, `TYO/SIN`), tự động đảo kênh dự phòng tức thì khi một PoP bị xả tải hoặc sự cố.
+- **3 Drone Đánh Chặn Định Tuyến Quang Tự Trị (Autonomous Optical-Routing Interceptor Drones)**: Cụm đầu dò hình lục giác titan-obsidian viền đồng champagne có lõi con quay hồi chuyển (`interceptor-drone-0..2`). Tuần tra hành lang xuyên lục địa ở pha ổn định, lập tức lao tới bao vây dị thường `AS64512` theo đội hình tam giác 120 độ trong pha Hijack, phát xung vòng `BGP WITHDRAW` xanh-vàng và hộ tống luồng gói tin chuyển hướng vàng `< 80ms` dọc tuyến dự phòng hợp lệ RPKI.
 - **Hệ Sinh Thái Luồng Gói Tin Thực Thể Hóa (`InstancedMesh`)**:
   - `32` tia quang Anycast xanh lục lam (`Cyan Fiber Jets`) bay theo tiếp tuyến đường cong Bezier qua 12 tuyến xương sống.
   - Đèn hiệu cảnh báo đứt cáp/hijack đỏ thẫm trên hành lang `FRA <-> SIN` cùng sóng xung kích và `16` gói tin thu hồi BGP (`Withdrawal Packets`) bắn tỏa ra các PoP.
