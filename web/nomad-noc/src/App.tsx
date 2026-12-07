@@ -1,4 +1,14 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   BgpWarTable3D,
   type BgpWarTable3DHandle,
@@ -11,6 +21,11 @@ import { simulateBgpHijack } from "./engine/rpkiHijack";
 import { GLOBAL_POPS } from "./engine/topology";
 import type { HijackAttackMode } from "./engine/types";
 import { isEditableEventTarget } from "./engine/wave9Runtime";
+import { BgpAudioFoleyEngine } from "./engines/bgpAudioFoley";
+import {
+  GUIDED_TOUR_STOPS,
+  getGuidedTourStop,
+} from "./engines/bgpGuidedTour";
 import {
   createInitialNocDirectorState,
   getNextNocPhase,
@@ -49,12 +64,31 @@ export default function App() {
   const [directorState, setDirectorState] = useState<NocDirectorState>(() =>
     createInitialNocDirectorState("anycast_flow", false)
   );
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopIndex, setTourStopIndex] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
   const stageRef = useRef<BgpWarTable3DHandle | null>(null);
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const convergencePillRef = useRef<HTMLSpanElement | null>(null);
+  const audioRef = useRef<BgpAudioFoleyEngine | null>(null);
 
   const t = TRANSLATIONS[lang];
+
+  // Opt-in Procedural Web Audio Foley lifecycle (ZERO AudioContext allocated until user enables sound)
+  useEffect(() => {
+    const engine = new BgpAudioFoleyEngine({ masterVolume: 0.22 });
+    engine.attachLifecycleListeners();
+    audioRef.current = engine;
+    return () => {
+      engine.dispose();
+      audioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    audioRef.current?.setSilenceReason("docs", docsOpen);
+  }, [docsOpen]);
 
   // Defer workbench-deep chunk strictly until after initial hero paint (<= 3 T=0 eager chunks)
   useEffect(() => {
@@ -63,7 +97,9 @@ export default function App() {
     const rafId = requestAnimationFrame(() => {
       timerId = window.setTimeout(() => {
         if (!cancelled) {
-          setDeepMounted(true);
+          startTransition(() => {
+            setDeepMounted(true);
+          });
         }
       }, 180);
     });
@@ -72,6 +108,105 @@ export default function App() {
       cancelAnimationFrame(rafId);
       if (timerId !== null) clearTimeout(timerId);
     };
+  }, []);
+
+  const deferredEnforceRpkiRov = useDeferredValue(enforceRpkiRov);
+  const deferredEnforceAspa = useDeferredValue(enforceAspa);
+  const deferredAttackMode = useDeferredValue(attackMode);
+  const deferredDrainedPops = useDeferredValue(drainedPops);
+  const deferredPrepends = useDeferredValue(prepends);
+  const deferredTrafficMultiplier = useDeferredValue(trafficMultiplier);
+
+  const hijackResult = useMemo(
+    () =>
+      simulateBgpHijack({
+        enforceRpkiRov: deferredEnforceRpkiRov,
+        enforceAspa: deferredEnforceAspa,
+        attackMode: deferredAttackMode,
+      }),
+    [deferredEnforceRpkiRov, deferredEnforceAspa, deferredAttackMode]
+  );
+
+  const failoverResult = useMemo(
+    () =>
+      simulateAnycastFailover({
+        drainedPops: deferredDrainedPops,
+        asPathPrepends: deferredPrepends,
+        globalTrafficMultiplier: deferredTrafficMultiplier,
+      }),
+    [deferredDrainedPops, deferredPrepends, deferredTrafficMultiplier]
+  );
+
+  const applyActivityPhaseSimulation = useCallback(
+    (phase: NocActivityPhaseId, options?: { readonly keepTour?: boolean }) => {
+      const spec = getNocPhaseSpec(phase);
+      startTransition(() => {
+        setHijackActive(spec.simulation.hijackActive);
+        setEnforceRpkiRov(spec.simulation.enforceRpkiRov);
+        setEnforceAspa(spec.simulation.enforceAspa);
+        setDrainedPops([...spec.simulation.drainedPops]);
+        setPrepends({});
+        setTrafficMultiplier(1.0);
+        setCutawayActive(false);
+        setSelectedPopCode(phase === "hijack_cut" ? "AS64512" : null);
+        if (!options?.keepTour) {
+          setCameraPreset("WAR_TABLE");
+        }
+        if (spec.simulation.triggerRpkiSweep) {
+          setRpkiSweepToken((prev) => prev + 1);
+        }
+      });
+      audioRef.current?.playPhaseTransition(phase);
+    },
+    []
+  );
+
+  const handleToggleSound = useCallback(() => {
+    const engine = audioRef.current;
+    if (!engine) return;
+    const next = engine.toggle();
+    setSoundEnabled(next);
+  }, []);
+
+  const handleToggleTour = useCallback(() => {
+    setTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        const stop0 = getGuidedTourStop(0);
+        setTourStopIndex(0);
+        setMotionPaused(false);
+        setCutawayActive(false);
+        setDirectorState((d) => selectNocPhase(d, stop0.phase, { disableAutoCycle: true }));
+        applyActivityPhaseSimulation(stop0.phase, { keepTour: true });
+        audioRef.current?.playTourStopCue(0);
+      }
+      return next;
+    });
+  }, [applyActivityPhaseSimulation]);
+
+  const handleStepNextTourStop = useCallback(() => {
+    const nextIndex = (tourStopIndex + 1) % GUIDED_TOUR_STOPS.length;
+    const stop = getGuidedTourStop(nextIndex);
+    setTourActive(true);
+    setTourStopIndex(nextIndex);
+    setDirectorState((d) => selectNocPhase(d, stop.phase, { disableAutoCycle: true }));
+    applyActivityPhaseSimulation(stop.phase, { keepTour: true });
+    audioRef.current?.playTourStopCue(nextIndex);
+  }, [tourStopIndex, applyActivityPhaseSimulation]);
+
+  const handleTourStopChange = useCallback(
+    (nextIndex: number) => {
+      const stop = getGuidedTourStop(nextIndex);
+      setTourStopIndex(nextIndex);
+      setDirectorState((d) => selectNocPhase(d, stop.phase, { disableAutoCycle: true }));
+      applyActivityPhaseSimulation(stop.phase, { keepTour: true });
+      audioRef.current?.playTourStopCue(nextIndex);
+    },
+    [applyActivityPhaseSimulation]
+  );
+
+  const handleCancelTour = useCallback(() => {
+    setTourActive(false);
   }, []);
 
   useEffect(() => {
@@ -87,71 +222,43 @@ export default function App() {
         e.preventDefault();
         setMotionPaused((prev) => !prev);
       } else if (e.key === "r" || e.key === "R") {
+        setTourActive(false);
         setCameraPreset("WAR_TABLE");
         setCameraResetToken((prev) => prev + 1);
       } else if (e.key === "l" || e.key === "L") {
         setLang((prev) => (prev === "en" ? "vi" : "en"));
       } else if (e.key === "c" || e.key === "C") {
+        setTourActive(false);
         setCutawayActive((prev) => !prev);
       } else if (e.key === "d" || e.key === "D") {
         setLightingMode((prev) => (prev === "nocturne" ? "daylight" : "nocturne"));
+      } else if (e.key === "t" || e.key === "T") {
+        handleToggleTour();
+      } else if (e.key === "m" || e.key === "M") {
+        handleToggleSound();
       } else if (e.key === "?") {
         setShortcutsOpen((prev) => !prev);
       } else if (e.key === "Escape") {
         setShortcutsOpen(false);
+        setTourActive(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [docsOpen]);
-
-  const hijackResult = useMemo(
-    () =>
-      simulateBgpHijack({
-        enforceRpkiRov,
-        enforceAspa,
-        attackMode,
-      }),
-    [enforceRpkiRov, enforceAspa, attackMode]
-  );
-
-  const failoverResult = useMemo(
-    () =>
-      simulateAnycastFailover({
-        drainedPops,
-        asPathPrepends: prepends,
-        globalTrafficMultiplier: trafficMultiplier,
-      }),
-    [drainedPops, prepends, trafficMultiplier]
-  );
-
-  const applyActivityPhaseSimulation = (phase: NocActivityPhaseId) => {
-    const spec = getNocPhaseSpec(phase);
-    setHijackActive(spec.simulation.hijackActive);
-    setEnforceRpkiRov(spec.simulation.enforceRpkiRov);
-    setEnforceAspa(spec.simulation.enforceAspa);
-    setDrainedPops([...spec.simulation.drainedPops]);
-    setPrepends({});
-    setTrafficMultiplier(1.0);
-    setCutawayActive(false);
-    setSelectedPopCode(phase === "hijack_cut" ? "AS64512" : null);
-    setCameraPreset("WAR_TABLE");
-    if (spec.simulation.triggerRpkiSweep) {
-      setRpkiSweepToken((prev) => prev + 1);
-    }
-  };
+  }, [docsOpen, handleToggleTour, handleToggleSound]);
 
   const handleSelectActivityPhase = (phase: NocActivityPhaseId) => {
     setDirectorState((prev) => selectNocPhase(prev, phase, { disableAutoCycle: true }));
-    applyActivityPhaseSimulation(phase);
+    applyActivityPhaseSimulation(phase, { keepTour: tourActive });
   };
 
   const handleToggleAutoCycle = () => {
+    setTourActive(false);
     setDirectorState((prev) => toggleNocAutoCycle(prev));
   };
 
   useEffect(() => {
-    if (!directorState.autoCycle || motionPaused) return;
+    if (!directorState.autoCycle || motionPaused || tourActive) return;
     const spec = getNocPhaseSpec(directorState.activePhase);
     const timerId = window.setTimeout(() => {
       const nextPhase = getNextNocPhase(directorState.activePhase);
@@ -159,50 +266,62 @@ export default function App() {
       applyActivityPhaseSimulation(nextPhase);
     }, Math.round(spec.durationSec * 1000));
     return () => window.clearTimeout(timerId);
-  }, [directorState.autoCycle, directorState.activePhase, motionPaused]);
+  }, [directorState.autoCycle, directorState.activePhase, motionPaused, tourActive, applyActivityPhaseSimulation]);
 
   const handleInjectHijack = () => {
     setDirectorState((prev) => selectNocPhase(prev, "hijack_cut", { disableAutoCycle: true }));
-    setHijackActive(true);
-    setEnforceRpkiRov(false);
-    setEnforceAspa(false);
-    setCutawayActive(false);
-    setSelectedPopCode("AS64512");
-    setCameraPreset("WAR_TABLE");
+    startTransition(() => {
+      setHijackActive(true);
+      setEnforceRpkiRov(false);
+      setEnforceAspa(false);
+      setCutawayActive(false);
+      setSelectedPopCode("AS64512");
+      if (!tourActive) setCameraPreset("WAR_TABLE");
+    });
+    audioRef.current?.playHijackAlertChime();
   };
 
   const handleEnforceRpki = () => {
     setDirectorState((prev) => selectNocPhase(prev, "rpki_valid", { disableAutoCycle: true }));
-    setEnforceRpkiRov(true);
-    setEnforceAspa(true);
-    setRpkiSweepToken((prev) => prev + 1);
-    setCameraPreset("WAR_TABLE");
+    startTransition(() => {
+      setEnforceRpkiRov(true);
+      setEnforceAspa(true);
+      setRpkiSweepToken((prev) => prev + 1);
+      if (!tourActive) setCameraPreset("WAR_TABLE");
+    });
+    audioRef.current?.playRpkiValidationSweep();
   };
 
   const handleRestoreClean = () => {
     setDirectorState((prev) => selectNocPhase(prev, "anycast_flow", { disableAutoCycle: true }));
-    setHijackActive(false);
-    setEnforceRpkiRov(true);
-    setEnforceAspa(true);
-    setDrainedPops([]);
-    setPrepends({});
-    setTrafficMultiplier(1.0);
-    setSelectedPopCode(null);
-    setCutawayActive(false);
-    setCameraPreset("WAR_TABLE");
+    startTransition(() => {
+      setHijackActive(false);
+      setEnforceRpkiRov(true);
+      setEnforceAspa(true);
+      setDrainedPops([]);
+      setPrepends({});
+      setTrafficMultiplier(1.0);
+      setSelectedPopCode(null);
+      setCutawayActive(false);
+      if (!tourActive) setCameraPreset("WAR_TABLE");
+    });
+    audioRef.current?.playFailoverConvergenceChime();
   };
 
   const handleToggleDrain = (popCode: string) => {
     setSelectedPopCode(popCode);
-    setDrainedPops((prev) => {
-      if (prev.includes(popCode)) {
-        return prev.filter((p) => p !== popCode);
-      }
-      if (prev.length >= 7) {
-        return prev;
-      }
-      return [...prev, popCode];
+    startTransition(() => {
+      setDrainedPops((prev) => {
+        if (prev.includes(popCode)) {
+          return prev.filter((p) => p !== popCode);
+        }
+        if (prev.length >= 7) {
+          return prev;
+        }
+        return [...prev, popCode];
+      });
     });
+    audioRef.current?.playBgpUpdatePing("amber");
   };
 
   const handleClickRogueVortex = () => {
@@ -216,6 +335,7 @@ export default function App() {
   };
 
   const handleToggleCutaway = () => {
+    setTourActive(false);
     setCutawayActive((prev) => {
       const next = !prev;
       if (next) {
@@ -230,17 +350,30 @@ export default function App() {
   };
 
   const handleChangePrepend = (popCode: string, count: number) => {
-    setPrepends((prev) => ({ ...prev, [popCode]: count }));
+    startTransition(() => {
+      setPrepends((prev) => ({ ...prev, [popCode]: count }));
+    });
+  };
+
+  const handleChangeTrafficMultiplier = (val: number) => {
+    startTransition(() => {
+      setTrafficMultiplier(val);
+    });
   };
 
   const handleResetFailover = () => {
-    setDrainedPops([]);
-    setPrepends({});
-    setTrafficMultiplier(1.0);
+    startTransition(() => {
+      setDrainedPops([]);
+      setPrepends({});
+      setTrafficMultiplier(1.0);
+    });
+    audioRef.current?.playFailoverConvergenceChime();
   };
 
   const scrollToSection = (sectionId: string) => {
-    setDeepMounted(true);
+    startTransition(() => {
+      setDeepMounted(true);
+    });
     window.setTimeout(() => {
       const el = document.getElementById(sectionId);
       if (el) {
@@ -248,6 +381,9 @@ export default function App() {
       }
     }, 60);
   };
+
+  const activeTourStop = getGuidedTourStop(tourStopIndex);
+  const activeTourLabel = t[activeTourStop.labelKey];
 
   const isBlackhole = hijackActive && hijackResult.hijackedPercent > 0;
   const isShielded = hijackActive && hijackResult.hijackedPercent === 0;
@@ -411,10 +547,14 @@ export default function App() {
             cameraResetToken={cameraResetToken}
             rpkiSweepToken={rpkiSweepToken}
             activityPhase={directorState.activePhase}
+            tourActive={tourActive}
+            tourStopIndex={tourStopIndex}
             fpsPillRef={fpsPillRef}
             convergencePillRef={convergencePillRef}
             onClickPopTower={handleToggleDrain}
             onClickRogueVortex={handleClickRogueVortex}
+            onTourStopChange={handleTourStopChange}
+            onCancelTour={handleCancelTour}
           />
 
           <div className="stage-hud-top">
@@ -438,6 +578,19 @@ export default function App() {
             <span ref={convergencePillRef} className="hud-pill hud-pill-dark">
               CONV: 14.2ms · NOMINAL
             </span>
+            {tourActive && (
+              <span className="hud-pill hud-pill-tour" data-testid="guided-tour-banner">
+                <span className="tour-live-dot" aria-hidden="true" />
+                <span className="tour-banner-text">{activeTourLabel}</span>
+                <button
+                  type="button"
+                  className="tour-next-chip"
+                  onClick={handleStepNextTourStop}
+                >
+                  {t.tourNextStopLabel}
+                </button>
+              </span>
+            )}
             <span
               ref={fpsPillRef}
               className="hud-pill hud-pill-fps"
@@ -462,64 +615,127 @@ export default function App() {
 
             <div className="stage-hud-controls-row">
               <div className="camera-btn-group" role="group" aria-label="Camera Presets">
-              {(
-                [
-                  ["WAR_TABLE", t.camWarTable],
-                  ["HIJACK_MACRO", t.camHijackMacro],
-                  ["PACIFIC_EU_RIM", t.camPacificEu],
-                  ["TOP_DOWN", t.camTopDown],
-                ] as const
-              ).map(([preset, label]) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className={`cam-btn ${cameraPreset === preset ? "cam-btn-active" : ""}`}
-                  onClick={() => setCameraPreset(preset)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+                {(
+                  [
+                    ["WAR_TABLE", t.camWarTable],
+                    ["HIJACK_MACRO", t.camHijackMacro],
+                    ["PACIFIC_EU_RIM", t.camPacificEu],
+                    ["TOP_DOWN", t.camTopDown],
+                  ] as const
+                ).map(([preset, label]) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`cam-btn ${!tourActive && cameraPreset === preset ? "cam-btn-active" : ""}`}
+                    onClick={() => {
+                      setTourActive(false);
+                      setCameraPreset(preset);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-            <div className="zoom-btn-group" role="group" aria-label="Viewport Zoom Controls">
-              <button
-                type="button"
-                className="cam-btn"
-                onClick={() => stageRef.current?.zoomBy(-0.14)}
-                aria-label="Zoom In"
-                title="Zoom In (+)"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                className="cam-btn"
-                onClick={() => stageRef.current?.zoomBy(0.14)}
-                aria-label="Zoom Out"
-                title="Zoom Out (-)"
-              >
-                -
-              </button>
-              <button
-                type="button"
-                className="cam-btn"
-                onClick={() => {
-                  setCameraPreset("WAR_TABLE");
-                  setCameraResetToken((prev) => prev + 1);
-                  stageRef.current?.resetCamera();
-                }}
-              >
-                {t.resetCam}
-              </button>
-              <button
-                type="button"
-                className={`cam-btn ${motionPaused ? "cam-btn-active" : ""}`}
-                onClick={() => setMotionPaused((prev) => !prev)}
-              >
-                {motionPaused ? t.motionResume : t.motionPause}
-              </button>
-              <span className="zoom-hint-chip">{t.zoomHint}</span>
-            </div>
+              <div className="tour-audio-group" role="group" aria-label="Guided Tour and Audio Foley">
+                <button
+                  type="button"
+                  data-testid="guided-tour-toggle"
+                  className={`cam-btn cam-btn-icon ${tourActive ? "cam-btn-tour-active" : ""}`}
+                  aria-pressed={tourActive}
+                  onClick={handleToggleTour}
+                >
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="5.6" stroke="currentColor" strokeWidth="1.4" />
+                    <path
+                      d="M6.6 5.4L11 8L6.6 10.6V5.4Z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                  <span>
+                    {tourActive
+                      ? `${t.btnTourActive} ${tourStopIndex + 1}/${GUIDED_TOUR_STOPS.length}`
+                      : t.btnTourStart}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="noc-audio-toggle"
+                  className={`cam-btn cam-btn-icon ${soundEnabled ? "cam-btn-sound-active" : ""}`}
+                  aria-pressed={soundEnabled}
+                  onClick={handleToggleSound}
+                >
+                  {soundEnabled ? (
+                    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+                      <path
+                        d="M2.5 6.2H5.2L8.4 3.5V12.5L5.2 9.8H2.5V6.2Z"
+                        fill="currentColor"
+                      />
+                      <path
+                        d="M10.7 5.5C11.5 6.3 11.9 7.1 11.9 8C11.9 8.9 11.5 9.7 10.7 10.5M12.6 3.8C13.8 5 14.4 6.4 14.4 8C14.4 9.6 13.8 11 12.6 12.2"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+                      <path
+                        d="M2.5 6.2H5.2L8.4 3.5V12.5L5.2 9.8H2.5V6.2Z"
+                        fill="currentColor"
+                      />
+                      <path
+                        d="M10.8 6L14 10M14 6L10.8 10"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  )}
+                  <span>{soundEnabled ? t.btnSoundOn : t.btnSoundOff}</span>
+                </button>
+              </div>
+
+              <div className="zoom-btn-group" role="group" aria-label="Viewport Zoom Controls">
+                <button
+                  type="button"
+                  className="cam-btn"
+                  onClick={() => stageRef.current?.zoomBy(-0.14)}
+                  aria-label="Zoom In"
+                  title="Zoom In (+)"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="cam-btn"
+                  onClick={() => stageRef.current?.zoomBy(0.14)}
+                  aria-label="Zoom Out"
+                  title="Zoom Out (-)"
+                >
+                  -
+                </button>
+                <button
+                  type="button"
+                  className="cam-btn"
+                  onClick={() => {
+                    setTourActive(false);
+                    setCameraPreset("WAR_TABLE");
+                    setCameraResetToken((prev) => prev + 1);
+                    stageRef.current?.resetCamera();
+                  }}
+                >
+                  {t.resetCam}
+                </button>
+                <button
+                  type="button"
+                  className={`cam-btn ${motionPaused ? "cam-btn-active" : ""}`}
+                  onClick={() => setMotionPaused((prev) => !prev)}
+                >
+                  {motionPaused ? t.motionResume : t.motionPause}
+                </button>
+                <span className="zoom-hint-chip">{t.zoomHint}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -596,14 +812,14 @@ export default function App() {
               <button
                 type="button"
                 className={`seg-btn ${attackMode === "MORE_SPECIFIC_ORIGIN_HIJACK" ? "seg-active" : ""}`}
-                onClick={() => setAttackMode("MORE_SPECIFIC_ORIGIN_HIJACK")}
+                onClick={() => startTransition(() => setAttackMode("MORE_SPECIFIC_ORIGIN_HIJACK"))}
               >
                 {t.attackModeOrigin}
               </button>
               <button
                 type="button"
                 className={`seg-btn ${attackMode === "FORGED_ORIGIN_PATH_LEAK" ? "seg-active" : ""}`}
-                onClick={() => setAttackMode("FORGED_ORIGIN_PATH_LEAK")}
+                onClick={() => startTransition(() => setAttackMode("FORGED_ORIGIN_PATH_LEAK"))}
               >
                 {t.attackModeForged}
               </button>
@@ -616,7 +832,7 @@ export default function App() {
               <input
                 type="checkbox"
                 checked={enforceRpkiRov}
-                onChange={() => setEnforceRpkiRov((v) => !v)}
+                onChange={() => startTransition(() => setEnforceRpkiRov((v) => !v))}
               />
             </label>
             <label className="switch-row">
@@ -624,7 +840,7 @@ export default function App() {
               <input
                 type="checkbox"
                 checked={enforceAspa}
-                onChange={() => setEnforceAspa((v) => !v)}
+                onChange={() => startTransition(() => setEnforceAspa((v) => !v))}
               />
             </label>
           </div>
@@ -703,7 +919,7 @@ export default function App() {
               failoverResult={failoverResult}
               onToggleDrain={handleToggleDrain}
               onChangePrepend={handleChangePrepend}
-              onChangeMultiplier={setTrafficMultiplier}
+              onChangeMultiplier={handleChangeTrafficMultiplier}
               onResetFailover={handleResetFailover}
               onCaptureStagePng={() => stageRef.current?.capturePng() ?? ""}
             />
@@ -735,6 +951,14 @@ export default function App() {
             <div className="shortcut-row">
               <span>{t.shortcutSpace}</span>
               <kbd className="kbd-chip">Space</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutTour}</span>
+              <kbd className="kbd-chip">T</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutSound}</span>
+              <kbd className="kbd-chip">M</kbd>
             </div>
             <div className="shortcut-row">
               <span>{t.shortcutReset}</span>

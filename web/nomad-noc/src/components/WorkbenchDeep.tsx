@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import {
   computeBgpConvergence,
   selectNearestAnycastPop,
@@ -72,28 +72,37 @@ export default function WorkbenchDeep({
   const [convRoutes, setConvRoutes] = useState(1100);
   const [convBfd, setConvBfd] = useState(true);
 
+  const deferredProbePrefix = useDeferredValue(probePrefix);
+  const deferredProbeAsPathText = useDeferredValue(probeAsPathText);
+  const deferredConvMode = useDeferredValue(convMode);
+  const deferredConvDiameter = useDeferredValue(convDiameter);
+  const deferredConvRoutes = useDeferredValue(convRoutes);
+  const deferredConvBfd = useDeferredValue(convBfd);
+  const deferredDrainedPops = useDeferredValue(drainedPops);
+  const deferredPrepends = useDeferredValue(prepends);
+
   const parsedAsPath = useMemo(() => {
-    return probeAsPathText
+    return deferredProbeAsPathText
       .trim()
       .split(/[\s,]+/)
       .map((s) => Number(s))
       .filter((n) => Number.isInteger(n) && n > 0);
-  }, [probeAsPathText]);
+  }, [deferredProbeAsPathText]);
 
   const debugRov = useMemo(() => {
     const originAsn = parsedAsPath.length > 0 ? parsedAsPath[parsedAsPath.length - 1] : 0;
     try {
-      return validateRouteOrigin(probePrefix, originAsn);
+      return validateRouteOrigin(deferredProbePrefix, originAsn);
     } catch {
       return {
-        prefix: probePrefix,
+        prefix: deferredProbePrefix,
         originAsn,
         status: "INVALID" as const,
         reason: "Malformed IPv4 CIDR syntax; expected A.B.C.D/prefixLen.",
         matchedRoa: null,
       };
     }
-  }, [probePrefix, parsedAsPath]);
+  }, [deferredProbePrefix, parsedAsPath]);
 
   const debugAspa = useMemo(() => verifyAsPathAspa(parsedAsPath), [parsedAsPath]);
 
@@ -104,25 +113,31 @@ export default function WorkbenchDeep({
           clientLabel: probe.label,
           clientLatitude: probe.lat,
           clientLongitude: probe.lon,
-          drainedPops,
-          asPathPrepends: prepends,
+          drainedPops: deferredDrainedPops,
+          asPathPrepends: deferredPrepends,
         })
       ),
-    [drainedPops, prepends]
+    [deferredDrainedPops, deferredPrepends]
   );
 
   const convResult = useMemo(
     () =>
       computeBgpConvergence({
-        mode: convMode,
-        asDiameter: convDiameter,
+        mode: deferredConvMode,
+        asDiameter: deferredConvDiameter,
         avgPeerRttMs: failoverResult.postFailoverGlobalRttMs * 2.5,
-        routeCount: convRoutes,
-        bfdEnabled: convBfd,
-        mraiMs: convBfd ? 150 : 3000,
+        routeCount: deferredConvRoutes,
+        bfdEnabled: deferredConvBfd,
+        mraiMs: deferredConvBfd ? 150 : 3000,
         holdTimerMs: 9000,
       }),
-    [convMode, convDiameter, convRoutes, convBfd, failoverResult.postFailoverGlobalRttMs]
+    [
+      deferredConvMode,
+      deferredConvDiameter,
+      deferredConvRoutes,
+      deferredConvBfd,
+      failoverResult.postFailoverGlobalRttMs,
+    ]
   );
 
   const handleExportA4Dossier = () => {
@@ -195,8 +210,10 @@ export default function WorkbenchDeep({
                 type="button"
                 className="chip-btn chip-btn-crimson"
                 onClick={() => {
-                  setProbePrefix("203.0.113.0/24");
-                  setProbeAsPathText("64512");
+                  startTransition(() => {
+                    setProbePrefix("203.0.113.0/24");
+                    setProbeAsPathText("64512");
+                  });
                 }}
               >
                 /24 Origin Hijack
@@ -205,8 +222,10 @@ export default function WorkbenchDeep({
                 type="button"
                 className="chip-btn chip-btn-amber"
                 onClick={() => {
-                  setProbePrefix("203.0.113.0/24");
-                  setProbeAsPathText("64512 65001");
+                  startTransition(() => {
+                    setProbePrefix("203.0.113.0/24");
+                    setProbeAsPathText("64512 65001");
+                  });
                 }}
               >
                 Forged-Origin (64512 65001)
@@ -215,8 +234,10 @@ export default function WorkbenchDeep({
                 type="button"
                 className="chip-btn"
                 onClick={() => {
-                  setProbePrefix("203.0.113.0/25");
-                  setProbeAsPathText("1299 65001");
+                  startTransition(() => {
+                    setProbePrefix("203.0.113.0/25");
+                    setProbeAsPathText("1299 65001");
+                  });
                 }}
               >
                 MaxLen Violation (/25)
@@ -225,8 +246,10 @@ export default function WorkbenchDeep({
                 type="button"
                 className="chip-btn chip-btn-emerald"
                 onClick={() => {
-                  setProbePrefix("203.0.113.0/24");
-                  setProbeAsPathText("1299 65001");
+                  startTransition(() => {
+                    setProbePrefix("203.0.113.0/24");
+                    setProbeAsPathText("1299 65001");
+                  });
                 }}
               >
                 Clean Tier-1 (1299 65001)
@@ -451,7 +474,7 @@ export default function WorkbenchDeep({
                   key={mode}
                   type="button"
                   className={`chip-btn ${convMode === mode ? "chip-btn-emerald" : ""}`}
-                  onClick={() => setConvMode(mode)}
+                  onClick={() => startTransition(() => setConvMode(mode))}
                 >
                   {label}
                 </button>
@@ -469,7 +492,10 @@ export default function WorkbenchDeep({
                   max="6"
                   step="1"
                   value={convDiameter}
-                  onChange={(e) => setConvDiameter(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextVal = Number(e.target.value);
+                    startTransition(() => setConvDiameter(nextVal));
+                  }}
                 />
               </label>
               <label className="prepend-slider-row">
@@ -482,14 +508,20 @@ export default function WorkbenchDeep({
                   max="5000"
                   step="100"
                   value={convRoutes}
-                  onChange={(e) => setConvRoutes(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextVal = Number(e.target.value);
+                    startTransition(() => setConvRoutes(nextVal));
+                  }}
                 />
               </label>
               <label className="inline-check">
                 <input
                   type="checkbox"
                   checked={convBfd}
-                  onChange={(e) => setConvBfd(e.target.checked)}
+                  onChange={(e) => {
+                    const nextVal = e.target.checked;
+                    startTransition(() => setConvBfd(nextVal));
+                  }}
                 />
                 <span>Fast BFD + RFC 8326 Fast Withdrawals (150ms)</span>
               </label>

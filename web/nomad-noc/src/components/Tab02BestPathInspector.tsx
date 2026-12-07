@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import { selectRfc4271BestPath } from "../engine/rfc4271";
 import { buildDefaultBestPathCandidates, PRIMARY_ANYCAST_PREFIX } from "../engine/topology";
 import type { BgpOriginType, BgpPeerType, BgpRouteCandidate } from "../engine/types";
@@ -16,100 +16,109 @@ export default function Tab02BestPathInspector({ t }: Tab02BestPathInspectorProp
   const [enforceAspa, setEnforceAspa] = useState(true);
   const [alwaysCompareMed, setAlwaysCompareMed] = useState(true);
 
+  const deferredCandidates = useDeferredValue(candidates);
+  const deferredEnforceRov = useDeferredValue(enforceRov);
+  const deferredEnforceAspa = useDeferredValue(enforceAspa);
+  const deferredAlwaysCompareMed = useDeferredValue(alwaysCompareMed);
+
   const result = useMemo(
     () =>
       selectRfc4271BestPath({
         prefix: PRIMARY_ANYCAST_PREFIX,
-        candidates,
-        enforceRpkiRov: enforceRov,
-        enforceAspa,
-        alwaysCompareMed,
+        candidates: deferredCandidates,
+        enforceRpkiRov: deferredEnforceRov,
+        enforceAspa: deferredEnforceAspa,
+        alwaysCompareMed: deferredAlwaysCompareMed,
       }),
-    [candidates, enforceRov, enforceAspa, alwaysCompareMed]
+    [deferredCandidates, deferredEnforceRov, deferredEnforceAspa, deferredAlwaysCompareMed]
   );
 
   const updateCandidate = (
     routeId: string,
     patch: Partial<BgpRouteCandidate>
   ) => {
-    setCandidates((prev) =>
-      prev.map((c) => (c.routeId === routeId ? { ...c, ...patch } : c))
-    );
+    startTransition(() => {
+      setCandidates((prev) =>
+        prev.map((c) => (c.routeId === routeId ? { ...c, ...patch } : c))
+      );
+    });
   };
 
   const applyPreset = (
     preset: "default" | "hijack_off" | "hijack_on" | "forged_aspa" | "med_tie"
   ) => {
     const base = buildDefaultBestPathCandidates();
-    if (preset === "default") {
-      setCandidates(base);
+    startTransition(() => {
+      if (preset === "default") {
+        setCandidates(base);
+        setEnforceRov(true);
+        setEnforceAspa(true);
+        setAlwaysCompareMed(true);
+        return;
+      }
+
+      if (preset === "forged_aspa") {
+        const forged: BgpRouteCandidate = {
+          routeId: "RT-FORGED-AS64512",
+          popCode: "ROGUE",
+          prefix: PRIMARY_ANYCAST_PREFIX,
+          nextHop: "198.51.100.254",
+          weight: 200,
+          localPref: 250,
+          asPath: [64512, 65001],
+          origin: "IGP",
+          med: 1,
+          peerType: "EBGP",
+          igpMetric: 3,
+          routerId: "198.51.100.254",
+        };
+        setCandidates([forged, ...base]);
+        setEnforceRov(true);
+        setEnforceAspa(true);
+        setAlwaysCompareMed(true);
+        return;
+      }
+
+      if (preset === "hijack_off" || preset === "hijack_on") {
+        const rogue: BgpRouteCandidate = {
+          routeId: "RT-ROGUE-AS64512",
+          popCode: "ROGUE",
+          prefix: PRIMARY_ANYCAST_PREFIX,
+          nextHop: "198.51.100.254",
+          weight: 0,
+          localPref: 200,
+          asPath: [64512],
+          origin: "IGP",
+          med: 1,
+          peerType: "EBGP",
+          igpMetric: 5,
+          routerId: "198.51.100.254",
+        };
+        setCandidates([rogue, ...base]);
+        const shield = preset === "hijack_on";
+        setEnforceRov(shield);
+        setEnforceAspa(shield);
+        setAlwaysCompareMed(true);
+        return;
+      }
+
+      // MED / IGP / Router-ID tie-breaker preset
+      setCandidates(
+        base.map((c) => ({
+          ...c,
+          weight: 0,
+          localPref: 200,
+          asPath: [1299, 65001],
+          origin: "IGP",
+          med: c.popCode === "SGN" || c.popCode === "SIN" ? 10 : 25,
+          peerType: "EBGP",
+          igpMetric: c.popCode === "SGN" || c.popCode === "SIN" ? 12 : 18,
+        }))
+      );
       setEnforceRov(true);
       setEnforceAspa(true);
       setAlwaysCompareMed(true);
-      return;
-    }
-
-    if (preset === "forged_aspa") {
-      const forged: BgpRouteCandidate = {
-        routeId: "RT-FORGED-AS64512",
-        popCode: "ROGUE",
-        prefix: PRIMARY_ANYCAST_PREFIX,
-        nextHop: "198.51.100.254",
-        weight: 200,
-        localPref: 250,
-        asPath: [64512, 65001],
-        origin: "IGP",
-        med: 1,
-        peerType: "EBGP",
-        igpMetric: 3,
-        routerId: "198.51.100.254",
-      };
-      setCandidates([forged, ...base]);
-      setEnforceRov(true);
-      setEnforceAspa(true);
-      setAlwaysCompareMed(true);
-      return;
-    }
-
-    if (preset === "hijack_off" || preset === "hijack_on") {
-      const rogue: BgpRouteCandidate = {
-        routeId: "RT-ROGUE-AS64512",
-        popCode: "ROGUE",
-        prefix: PRIMARY_ANYCAST_PREFIX,
-        nextHop: "198.51.100.254",
-        weight: 0,
-        localPref: 200,
-        asPath: [64512],
-        origin: "IGP",
-        med: 1,
-        peerType: "EBGP",
-        igpMetric: 5,
-        routerId: "198.51.100.254",
-      };
-      setCandidates([rogue, ...base]);
-      const shield = preset === "hijack_on";
-      setEnforceRov(shield);
-      setEnforceAspa(shield);
-      setAlwaysCompareMed(true);
-      return;
-    }
-
-    // MED / IGP / Router-ID tie-breaker preset
-    setCandidates(
-      base.map((c) => ({
-        ...c,
-        weight: 0,
-        localPref: 200,
-        asPath: [1299, 65001],
-        origin: "IGP",
-        med: c.popCode === "SGN" || c.popCode === "SIN" ? 10 : 25,
-        peerType: "EBGP",
-        igpMetric: c.popCode === "SGN" || c.popCode === "SIN" ? 12 : 18,
-      }))
-    );
-    setEnforceRov(true);
-    setEnforceAspa(true);
-    setAlwaysCompareMed(true);
+    });
   };
 
   return (
@@ -156,7 +165,10 @@ export default function Tab02BestPathInspector({ t }: Tab02BestPathInspectorProp
             <input
               type="checkbox"
               checked={enforceRov}
-              onChange={(e) => setEnforceRov(e.target.checked)}
+              onChange={(e) => {
+                const nextVal = e.target.checked;
+                startTransition(() => setEnforceRov(nextVal));
+              }}
             />
             <span>{t.bpToggleRov}</span>
           </label>
@@ -164,7 +176,10 @@ export default function Tab02BestPathInspector({ t }: Tab02BestPathInspectorProp
             <input
               type="checkbox"
               checked={enforceAspa}
-              onChange={(e) => setEnforceAspa(e.target.checked)}
+              onChange={(e) => {
+                const nextVal = e.target.checked;
+                startTransition(() => setEnforceAspa(nextVal));
+              }}
             />
             <span>{t.bpToggleAspa}</span>
           </label>
@@ -172,7 +187,10 @@ export default function Tab02BestPathInspector({ t }: Tab02BestPathInspectorProp
             <input
               type="checkbox"
               checked={alwaysCompareMed}
-              onChange={(e) => setAlwaysCompareMed(e.target.checked)}
+              onChange={(e) => {
+                const nextVal = e.target.checked;
+                startTransition(() => setAlwaysCompareMed(nextVal));
+              }}
             />
             <span>{t.bpToggleMed}</span>
           </label>

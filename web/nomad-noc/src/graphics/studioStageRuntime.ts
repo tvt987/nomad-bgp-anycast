@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { DisposableRegistry } from "./proceduralPbrFoundry";
+import type { LazyBloomOptions, LazyPostProcessorHandle } from "./lazyPostProcessing";
 
 export type RenderTier = "high-gpu" | "balanced-swiftshader";
 export type StageRenderMode = "threejs" | "webgl2-hybrid" | "canvas2d-gpu";
@@ -33,12 +34,21 @@ export interface RenderTierProfile {
   readonly vendorString: string;
   readonly maxDpr: number;
   readonly shadowMapSize: number;
+  readonly shadowMapType: THREE.ShadowMapType;
+  readonly allowPostProcessing: boolean;
   readonly minFrameIntervalMs: number;
   readonly shadowAutoUpdate: boolean;
 }
 
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
+
+const INTEGRATED_GPU_PATTERN =
+  /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i;
+
+export function isIntegratedGpuString(rendererString: string): boolean {
+  return INTEGRATED_GPU_PATTERN.test(rendererString || "");
+}
 
 export function detectRenderTier(
   gl: WebGLRenderingContext | WebGL2RenderingContext | null
@@ -77,8 +87,25 @@ export function detectRenderTier(
       vendorString,
       maxDpr: 1.0,
       shadowMapSize: 512,
+      shadowMapType: THREE.BasicShadowMap,
+      allowPostProcessing: false,
       minFrameIntervalMs: 140,
       shadowAutoUpdate: false,
+    };
+  }
+
+  const isIntegrated = isIntegratedGpuString(rendererString);
+  if (isIntegrated) {
+    return {
+      tier: "high-gpu",
+      rendererString,
+      vendorString,
+      maxDpr: 1.25,
+      shadowMapSize: 512,
+      shadowMapType: THREE.PCFShadowMap,
+      allowPostProcessing: false,
+      minFrameIntervalMs: 0,
+      shadowAutoUpdate: true,
     };
   }
 
@@ -87,7 +114,9 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
+    shadowMapType: THREE.PCFSoftShadowMap,
+    allowPostProcessing: true,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
   };
@@ -442,12 +471,16 @@ export class StudioStageRuntime {
   private lastLos: { ratio: number; clear: boolean } = { ratio: 1.0, clear: true };
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
-  // Wave 15 v2: Real-GPU Adaptive Smoothness
+  // Wave 15 v2 + Wave 19G: Real-GPU Adaptive Smoothness & Lazy Bloom
   private hwDprScale = 1.0;
   private isModalPaused = false;
   private resizeRafId: number | null = null;
   private scrollingUntilMs = 0;
   private hwSlowStreak = 0;
+  private postProcessor: LazyPostProcessorHandle | null = null;
+  private lastViewportWidth = 1000;
+  private lastViewportHeight = 640;
+  private lastEffectiveDpr = 1.0;
 
   public constructor(options: StudioStageRuntimeOptions) {
     this.container = options.container;
@@ -477,11 +510,8 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.shadowMap.type =
-      this.activeTier === "balanced-swiftshader" ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    this.renderer.shadowMap.autoUpdate = this.activeTier === "high-gpu";
+    this.renderer.shadowMap.type = this.tierProfile.shadowMapType;
+    this.renderer.shadowMap.autoUpdate = this.tierProfile.shadowAutoUpdate;
     this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
@@ -530,16 +560,57 @@ export class StudioStageRuntime {
         : Math.min(nativeDpr, this.swiftshaderMaxDpr);
 
     const effectiveDpr =
-      this.activeTier === 'high-gpu'
+      this.activeTier === "high-gpu"
         ? Math.max(0.85, Math.min(dpr, this.isIntegratedHardwareGpu() ? 1.25 : 1.5) * this.hwDprScale)
         : dpr;
+    this.lastViewportWidth = width;
+    this.lastViewportHeight = height;
+    this.lastEffectiveDpr = effectiveDpr;
+
     this.renderer.setPixelRatio(effectiveDpr);
     this.renderer.setSize(width, height, false);
+    this.postProcessor?.setSize(width, height, effectiveDpr);
     this.invalidateShadows();
 
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.onResizeCallback?.(width, height, dpr);
+  }
+
+  /**
+   * Lazily initializes optional EffectComposer + UnrealBloomPass + OutputPass strictly
+   * on discrete high-GPUs; completely bypassed (0 extra network chunks, 0 GPU overhead)
+   * on SwiftShader and integrated GPUs.
+   */
+  public enableLazyBloom(options?: LazyBloomOptions): void {
+    if (this.isDisposed || !this.tierProfile.allowPostProcessing || this.postProcessor) {
+      return;
+    }
+    void import("./lazyPostProcessing")
+      .then((mod) =>
+        mod.createLazyBloomPipeline({
+          renderer: this.renderer,
+          scene: this.scene,
+          camera: this.camera,
+          width: this.lastViewportWidth,
+          height: this.lastViewportHeight,
+          dpr: this.lastEffectiveDpr,
+          tier: this.activeTier,
+          rendererString: this.tierProfile.rendererString,
+          bloom: options,
+        })
+      )
+      .then((handle) => {
+        if (!handle) return;
+        if (this.isDisposed) {
+          handle.dispose();
+          return;
+        }
+        this.postProcessor = handle;
+      })
+      .catch(() => {
+        // Non-fatal: continue direct WebGL2 rendering cleanly
+      });
   }
 
   public start(onFrame: StageFrameCallback): void {
@@ -573,9 +644,7 @@ export class StudioStageRuntime {
   }
 
   private isIntegratedHardwareGpu(): boolean {
-    return /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i.test(
-      this.tierProfile.rendererString || '',
-    );
+    return isIntegratedGpuString(this.tierProfile.rendererString);
   }
 
   private readonly handleModalPause = (ev: Event): void => {
@@ -590,10 +659,9 @@ export class StudioStageRuntime {
   private stepDownHardwareQuality(): void {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-    const selfAny = this as unknown as { postProcessor?: { dispose(): void } | null };
-    if (selfAny.postProcessor) {
-      selfAny.postProcessor.dispose();
-      selfAny.postProcessor = null;
+    if (this.postProcessor) {
+      this.postProcessor.dispose();
+      this.postProcessor = null;
       return;
     }
     const nextScale = this.hwDprScale > 0.86 ? 0.85 : this.hwDprScale > 0.73 ? 0.72 : this.hwDprScale;
@@ -712,7 +780,7 @@ export class StudioStageRuntime {
     }
     if (this.frameCounter >= 2 && nowMs < this.scrollingUntilMs) {
       this.lastTimestampMs = nowMs;
-      this.scheduleNextFrame(nowMs);
+      this.scheduleNextFrame(60);
       return;
     }
     if (this.isDisposed || this.isDocumentHidden || !this.isInViewport) return;
@@ -731,7 +799,11 @@ export class StudioStageRuntime {
 
     const tWorkStart = performance.now();
     this.frameCallback?.(this.isPaused ? 0 : dt, this.elapsedSec, this.scratch);
-    this.renderer.render(this.scene, this.camera);
+    if (this.postProcessor) {
+      this.postProcessor.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     const cpuWorkMs = performance.now() - tWorkStart;
 
     if (this.activeTier === "balanced-swiftshader") {
@@ -801,6 +873,11 @@ export class StudioStageRuntime {
     this.resizeObserver = null;
     this.intersectionObserver?.disconnect();
     this.intersectionObserver = null;
+
+    if (this.postProcessor) {
+      this.postProcessor.dispose();
+      this.postProcessor = null;
+    }
 
     this.registry.disposeAll();
 

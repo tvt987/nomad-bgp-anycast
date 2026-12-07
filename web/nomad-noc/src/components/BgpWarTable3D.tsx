@@ -10,6 +10,16 @@ import * as THREE from "three";
 import { BACKBONE_LINKS, DEFAULT_ROGUE_AS, GLOBAL_POPS } from "../engine/topology";
 import type { HijackSimulationResult, PopFailoverState } from "../engine/types";
 import type { NocActivityPhaseId } from "../engines/nocActivityDirector";
+import {
+  advanceGuidedTour,
+  cancelGuidedTour,
+  createInitialGuidedTourState,
+  evaluateGuidedTourPose,
+  jumpToGuidedTourStop,
+  startGuidedTour,
+  type GuidedTourPoseOut,
+  type GuidedTourState,
+} from "../engines/bgpGuidedTour";
 import { createLivingNocActors } from "../graphics/livingNocActors";
 import {
   createArchitecturalConcretePbr,
@@ -68,10 +78,14 @@ export interface BgpWarTable3DProps {
   cameraResetToken: number;
   rpkiSweepToken: number;
   activityPhase?: NocActivityPhaseId;
+  tourActive?: boolean;
+  tourStopIndex?: number;
   fpsPillRef?: RefObject<HTMLSpanElement | null>;
   convergencePillRef?: RefObject<HTMLSpanElement | null>;
   onClickPopTower: (popCode: string) => void;
   onClickRogueVortex: () => void;
+  onTourStopChange?: (stopIndex: number) => void;
+  onCancelTour?: () => void;
 }
 
 interface CameraTargetSpec {
@@ -169,6 +183,8 @@ interface LiveSceneState {
   popStates: readonly PopFailoverState[];
   motionPaused: boolean;
   activityPhase: NocActivityPhaseId;
+  tourActive: boolean;
+  tourStopIndex: number;
 }
 
 export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>(
@@ -178,6 +194,10 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
     const zoomScaleRef = useRef<number>(1.0);
     const orbitYawRef = useRef<number>(0.0);
     const orbitPitchRef = useRef<number>(0.0);
+    const tourStateRef = useRef<GuidedTourState>(createInitialGuidedTourState());
+    const tourLastNowMsRef = useRef<number>(0);
+    const camPosCurRef = useRef<THREE.Vector3>(new THREE.Vector3(...CAMERA_PRESETS.WAR_TABLE.pos));
+    const camLookCurRef = useRef<THREE.Vector3>(new THREE.Vector3(...CAMERA_PRESETS.WAR_TABLE.look));
     const sweepClockRef = useRef<{ active: boolean; elapsed: number }>({
       active: false,
       elapsed: 0,
@@ -207,6 +227,8 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       popStates: props.popStates,
       motionPaused: props.motionPaused,
       activityPhase: props.activityPhase ?? "anycast_flow",
+      tourActive: Boolean(props.tourActive),
+      tourStopIndex: props.tourStopIndex ?? 0,
     });
 
     stateRef.current = {
@@ -223,25 +245,39 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       popStates: props.popStates,
       motionPaused: props.motionPaused,
       activityPhase: props.activityPhase ?? "anycast_flow",
+      tourActive: Boolean(props.tourActive),
+      tourStopIndex: props.tourStopIndex ?? 0,
     };
 
     const callbacksRef = useRef({
       onClickPopTower: props.onClickPopTower,
       onClickRogueVortex: props.onClickRogueVortex,
+      onTourStopChange: props.onTourStopChange,
+      onCancelTour: props.onCancelTour,
     });
     callbacksRef.current = {
       onClickPopTower: props.onClickPopTower,
       onClickRogueVortex: props.onClickRogueVortex,
+      onTourStopChange: props.onTourStopChange,
+      onCancelTour: props.onCancelTour,
     };
 
     useImperativeHandle(
       ref,
       () => ({
         zoomBy(deltaScale: number) {
+          if (tourStateRef.current.active) {
+            tourStateRef.current = cancelGuidedTour(tourStateRef.current);
+            callbacksRef.current.onCancelTour?.();
+          }
           zoomScaleRef.current = Math.min(1.55, Math.max(0.58, zoomScaleRef.current + deltaScale));
           updateCalloutDomRef.current?.();
         },
         resetCamera() {
+          if (tourStateRef.current.active) {
+            tourStateRef.current = cancelGuidedTour(tourStateRef.current);
+            callbacksRef.current.onCancelTour?.();
+          }
           zoomScaleRef.current = 1.0;
           orbitYawRef.current = 0.0;
           orbitPitchRef.current = 0.0;
@@ -265,6 +301,36 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       orbitYawRef.current = 0.0;
       orbitPitchRef.current = 0.0;
     }, [props.cameraPreset, props.cameraResetToken]);
+
+    useEffect(() => {
+      const targetStop = props.tourStopIndex ?? 0;
+      if (props.tourActive) {
+        const curPos: readonly [number, number, number] = [
+          camPosCurRef.current.x,
+          camPosCurRef.current.y,
+          camPosCurRef.current.z,
+        ];
+        const curLook: readonly [number, number, number] = [
+          camLookCurRef.current.x,
+          camLookCurRef.current.y,
+          camLookCurRef.current.z,
+        ];
+        if (!tourStateRef.current.active) {
+          tourStateRef.current = startGuidedTour(curPos, curLook, targetStop);
+          tourLastNowMsRef.current = performance.now();
+        } else if (tourStateRef.current.stopIndex !== targetStop) {
+          tourStateRef.current = jumpToGuidedTourStop(
+            tourStateRef.current,
+            curPos,
+            curLook,
+            targetStop
+          );
+          tourLastNowMsRef.current = performance.now();
+        }
+      } else if (tourStateRef.current.active) {
+        tourStateRef.current = cancelGuidedTour(tourStateRef.current);
+      }
+    }, [props.tourActive, props.tourStopIndex]);
 
     useEffect(() => {
       runtimeRef.current?.setPaused(props.motionPaused);
@@ -313,6 +379,9 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       runtimeRef.current = runtime;
       const registry = runtime.registry;
 
+      // Optional lazy EffectComposer/UnrealBloomPass (strictly bypassed on SwiftShader & integrated GPUs)
+      runtime.enableLazyBloom({ strength: 0.22, radius: 0.34, threshold: 0.88 });
+
       // Pre-bake BOTH PMREM environments ONCE at init (Rule 10: zero rAF rebuilds!)
       const nocturnePmrem = new ObsidianLabPMREM(runtime.renderer);
       const daylightPmrem = new ClinicalDaylightPMREM(runtime.renderer);
@@ -324,7 +393,7 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       const keyLight = new THREE.DirectionalLight(0xdbeafe, 2.35);
       keyLight.position.set(-8.0, 15.5, 10.5);
       keyLight.castShadow = true;
-      const shadowSize = runtime.tierProfile.shadowMapSize;
+      const shadowSize = Math.min(1024, runtime.tierProfile.shadowMapSize);
       keyLight.shadow.mapSize.set(shadowSize, shadowSize);
       keyLight.shadow.camera.near = 2.0;
       keyLight.shadow.camera.far = 40.0;
@@ -1045,6 +1114,22 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       };
 
       const scratchCalloutWorld: [number, number, number] = [0, 0, 0];
+      const scratchCalloutAnchor: {
+        id: string;
+        worldPos: [number, number, number];
+        title: string;
+        subtitle: string;
+        badge: string;
+        tone: CalloutAnchor["tone"];
+      } = {
+        id: "",
+        worldPos: scratchCalloutWorld,
+        title: "",
+        subtitle: "",
+        badge: "",
+        tone: "emerald",
+      };
+
       const updateCalloutDomPosition = (scratchVec: THREE.Vector3) => {
         const layerEl = calloutLayerRef.current;
         const lineEl = calloutLineRef.current;
@@ -1063,8 +1148,13 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
         scratchCalloutWorld[0] = anchor.worldPos[0];
         scratchCalloutWorld[1] = anchor.worldPos[1] + currentDeckLift;
         scratchCalloutWorld[2] = anchor.worldPos[2];
+        scratchCalloutAnchor.id = anchor.id;
+        scratchCalloutAnchor.title = anchor.title;
+        scratchCalloutAnchor.subtitle = anchor.subtitle;
+        scratchCalloutAnchor.badge = anchor.badge;
+        scratchCalloutAnchor.tone = anchor.tone;
         const projected = projectSingleCalloutPin(
-          { ...anchor, worldPos: scratchCalloutWorld },
+          scratchCalloutAnchor,
           camera,
           w,
           h,
@@ -1297,6 +1387,10 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
           lastY = e.clientY;
           if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
             dragMoved = true;
+            if (tourStateRef.current.active) {
+              tourStateRef.current = cancelGuidedTour(tourStateRef.current);
+              callbacksRef.current.onCancelTour?.();
+            }
           }
           orbitYawRef.current = Math.max(-1.05, Math.min(1.05, orbitYawRef.current - dx * 0.0055));
           orbitPitchRef.current = Math.max(
@@ -1343,6 +1437,10 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       const onWheel = (e: WheelEvent) => {
         if (e.ctrlKey || e.metaKey || e.altKey) {
           e.preventDefault();
+          if (tourStateRef.current.active) {
+            tourStateRef.current = cancelGuidedTour(tourStateRef.current);
+            callbacksRef.current.onCancelTour?.();
+          }
           const delta = e.deltaY > 0 ? 0.09 : -0.09;
           zoomScaleRef.current = Math.min(1.55, Math.max(0.58, zoomScaleRef.current + delta));
           projectActiveCallout();
@@ -1355,8 +1453,20 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
       domEl.addEventListener("pointerleave", onPointerLeave);
       domEl.addEventListener("wheel", onWheel, { passive: false });
 
-      const camPosCur = camera.position.clone();
-      const camLookCur = new THREE.Vector3(...initialPreset.look);
+      const camPosCur = camPosCurRef.current;
+      const camLookCur = camLookCurRef.current;
+      camPosCur.copy(camera.position);
+      camLookCur.set(...initialPreset.look);
+
+      const tourPoseScratch: GuidedTourPoseOut = {
+        posX: initialPreset.pos[0],
+        posY: initialPreset.pos[1],
+        posZ: initialPreset.pos[2],
+        lookX: initialPreset.look[0],
+        lookY: initialPreset.look[1],
+        lookZ: initialPreset.look[2],
+        glideProgress: 0,
+      };
       let lastObservedPhase: NocActivityPhaseId = stateRef.current.activityPhase;
       let phaseElapsedSec = 0;
 
@@ -1369,9 +1479,23 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
           lastObservedPhase = s.activityPhase;
           phaseElapsedSec = 0;
         }
-        const actorDt = s.motionPaused ? 0 : Math.min(0.05, dt > 0 ? dt : 0.05);
-        phaseElapsedSec += actorDt;
-        livingActors.update(actorDt, elapsedSec, s.activityPhase, phaseElapsedSec, s.lightingMode);
+        const nowMs = performance.now();
+        const actorStepTotal = s.motionPaused
+          ? 0
+          : runtime.renderTier === "balanced-swiftshader"
+          ? 0.25
+          : Math.min(0.05, dt > 0 ? dt : 0.05);
+        if (actorStepTotal <= 0) {
+          livingActors.update(0, elapsedSec, s.activityPhase, phaseElapsedSec, s.lightingMode);
+        } else {
+          let actorRem = actorStepTotal;
+          while (actorRem > 1e-5) {
+            const sub = actorRem > 0.05 ? 0.05 : actorRem;
+            actorRem -= sub;
+            phaseElapsedSec += sub;
+            livingActors.update(sub, elapsedSec, s.activityPhase, phaseElapsedSec, s.lightingMode);
+          }
+        }
 
         currentDaylightMix = dampValue(currentDaylightMix, targetDaylightMix, 9.5, visualDt);
         warTableReliefMat.uniforms.uDaylightMix.value = currentDaylightMix;
@@ -1404,25 +1528,54 @@ export const BgpWarTable3D = forwardRef<BgpWarTable3DHandle, BgpWarTable3DProps>
         vortexRingB.rotation.z = -elapsedSec * 1.3;
         vortexFunnel.rotation.y = -elapsedSec * 1.9;
 
-        const spec = CAMERA_PRESETS[s.cameraPreset];
-        scratch.vec3A.set(spec.look[0], spec.look[1] + currentDeckLift * 0.4, spec.look[2]);
-        scratch.vec3B.set(
-          spec.pos[0] - spec.look[0],
-          spec.pos[1] - spec.look[1],
-          spec.pos[2] - spec.look[2]
-        );
-        scratch.vec3B.multiplyScalar(zoomScaleRef.current);
+        if (tourStateRef.current.active) {
+          if (s.motionPaused) {
+            tourLastNowMsRef.current = nowMs;
+          } else {
+            const wallDtSec =
+              runtime.renderTier === "balanced-swiftshader"
+                ? Math.min(1.5, Math.max(visualDt, (nowMs - tourLastNowMsRef.current) * 0.001))
+                : Math.min(0.05, dt > 0 ? dt : 0.016);
+            tourLastNowMsRef.current = nowMs;
+            let rem = wallDtSec;
+            while (rem > 1e-5) {
+              const step = rem > 0.05 ? 0.05 : rem;
+              rem -= step;
+              const stepped = advanceGuidedTour(tourStateRef.current, step);
+              tourStateRef.current = stepped.state;
+              if (stepped.stopChanged) {
+                callbacksRef.current.onTourStopChange?.(stepped.activeStop.index);
+              }
+            }
+          }
+          evaluateGuidedTourPose(tourStateRef.current, tourPoseScratch);
+          camPosCur.set(tourPoseScratch.posX, tourPoseScratch.posY, tourPoseScratch.posZ);
+          camLookCur.set(
+            tourPoseScratch.lookX,
+            tourPoseScratch.lookY + currentDeckLift * 0.4,
+            tourPoseScratch.lookZ
+          );
+        } else {
+          const spec = CAMERA_PRESETS[s.cameraPreset];
+          scratch.vec3A.set(spec.look[0], spec.look[1] + currentDeckLift * 0.4, spec.look[2]);
+          scratch.vec3B.set(
+            spec.pos[0] - spec.look[0],
+            spec.pos[1] - spec.look[1],
+            spec.pos[2] - spec.look[2]
+          );
+          scratch.vec3B.multiplyScalar(zoomScaleRef.current);
 
-        const yaw = orbitYawRef.current;
-        const cosY = Math.cos(yaw);
-        const sinY = Math.sin(yaw);
-        const rx = scratch.vec3B.x * cosY + scratch.vec3B.z * sinY;
-        const rz = -scratch.vec3B.x * sinY + scratch.vec3B.z * cosY;
-        scratch.vec3B.set(rx, Math.max(2.1, scratch.vec3B.y + orbitPitchRef.current * 8.5), rz);
-        scratch.vec3C.copy(scratch.vec3A).add(scratch.vec3B);
+          const yaw = orbitYawRef.current;
+          const cosY = Math.cos(yaw);
+          const sinY = Math.sin(yaw);
+          const rx = scratch.vec3B.x * cosY + scratch.vec3B.z * sinY;
+          const rz = -scratch.vec3B.x * sinY + scratch.vec3B.z * cosY;
+          scratch.vec3B.set(rx, Math.max(2.1, scratch.vec3B.y + orbitPitchRef.current * 8.5), rz);
+          scratch.vec3C.copy(scratch.vec3A).add(scratch.vec3B);
 
-        dampVector3(camPosCur, scratch.vec3C, 9.0, visualDt);
-        dampVector3(camLookCur, scratch.vec3A, 9.0, visualDt);
+          dampVector3(camPosCur, scratch.vec3C, 9.0, visualDt);
+          dampVector3(camLookCur, scratch.vec3A, 9.0, visualDt);
+        }
         camera.position.copy(camPosCur);
         camera.lookAt(camLookCur);
         camera.updateMatrixWorld();

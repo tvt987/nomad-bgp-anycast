@@ -1,5 +1,9 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import {
+  filterEagerModulePreloadDeps,
+  resolveManualChunk,
+} from "./src/engine/bundlePreloadPolicy";
 
 export default defineConfig({
   base: "./",
@@ -7,35 +11,15 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return filterEagerModulePreloadDeps(deps);
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
-          const n = id.split("\\").join("/");
-          if (
-            n.includes("node_modules/three") ||
-            n.includes("/src/graphics/") ||
-            n.includes("/src/components/BgpWarTable3D")
-          ) {
-            return "three-core";
-          }
-          if (
-            n.includes("node_modules/react/") ||
-            n.includes("node_modules/react-dom/") ||
-            n.includes("node_modules/scheduler/")
-          ) {
-            return "react-vendor";
-          }
-          if (
-            n.includes("/src/components/WorkbenchDeep") ||
-            n.includes("/src/components/Tab02BestPathInspector") ||
-            n.includes("/src/components/Tab03AnycastFailover") ||
-            n.includes("/src/components/Tab04ConfigExport") ||
-            n.includes("/src/components/PopTelemetryCharts") ||
-            n.includes("/src/engine/configExport")
-          ) {
-            return "workbench-deep";
-          }
-          return undefined;
+          return resolveManualChunk(id);
         },
       },
     },

@@ -113,6 +113,17 @@ export interface TranslationDict {
   directorAutoCycle: string;
   directorAutoCycleOn: string;
   btnDocs: string;
+  btnTourStart: string;
+  btnTourActive: string;
+  btnSoundOff: string;
+  btnSoundOn: string;
+  tourStop0Title: string;
+  tourStop1Title: string;
+  tourStop2Title: string;
+  tourStop3Title: string;
+  tourNextStopLabel: string;
+  shortcutTour: string;
+  shortcutSound: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -229,6 +240,17 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     directorAutoCycle: "Auto-Cycle",
     directorAutoCycleOn: "Auto ON",
     btnDocs: "Docs & Tech",
+    btnTourStart: "Tour",
+    btnTourActive: "Tour",
+    btnSoundOff: "Sound: OFF",
+    btnSoundOn: "Sound: ON",
+    tourStop0Title: "01 Chief Network Architect & NOC Console",
+    tourStop1Title: "02 Global Anycast PoP Globe & BGP Arcs",
+    tourStop2Title: "03 RPKI Hijack Mitigation Shield",
+    tourStop3Title: "04 Full BGP War-Table Overview",
+    tourNextStopLabel: "Next",
+    shortcutTour: "Toggle 4-stop Guided Camera Tour",
+    shortcutSound: "Toggle procedural NOC audio foley",
   },
   vi: {
     brandTitle: "NOMAD BGP ANYCAST",
@@ -343,5 +365,16 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     directorAutoCycle: "Tự Động",
     directorAutoCycleOn: "Tự Động BẬT",
     btnDocs: "Tài Liệu",
+    btnTourStart: "Tham Quan",
+    btnTourActive: "Tham Quan",
+    btnSoundOff: "Âm Thanh: TẮT",
+    btnSoundOn: "Âm Thanh: BẬT",
+    tourStop0Title: "01 Chỉ Huy Mạng & Bàn Điều Khiển NOC",
+    tourStop1Title: "02 Mạng PoP Anycast & Vòng Cung BGP",
+    tourStop2Title: "03 Lá Chắn Kháng Hijack RPKI/ASPA",
+    tourStop3Title: "04 Toàn Cảnh Bàn Chỉ Huy BGP",
+    tourNextStopLabel: "Tiếp",
+    shortcutTour: "Bật / Tắt tham quan camera 4 điểm",
+    shortcutSound: "Bật / Tắt âm thanh mô phỏng NOC",
   },
 };

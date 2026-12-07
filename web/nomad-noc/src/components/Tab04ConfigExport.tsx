@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import { exportRouterConfigs } from "../engine/configExport";
 import type { TranslationDict } from "../i18n/translations";
 
@@ -22,15 +22,20 @@ export default function Tab04ConfigExport({
   const [selected, setSelected] = useState<ArtifactKind>("frr");
   const [copiedKey, setCopiedKey] = useState<ArtifactKind | null>(null);
 
+  const deferredDrainedPops = useDeferredValue(drainedPops);
+  const deferredPrepends = useDeferredValue(prepends);
+  const deferredEnforceRpkiRov = useDeferredValue(enforceRpkiRov);
+  const deferredEnforceAspa = useDeferredValue(enforceAspa);
+
   const exported = useMemo(
     () =>
       exportRouterConfigs({
-        drainedPops,
-        asPathPrepends: prepends,
-        enforceRpkiRov,
-        enforceAspa,
+        drainedPops: deferredDrainedPops,
+        asPathPrepends: deferredPrepends,
+        enforceRpkiRov: deferredEnforceRpkiRov,
+        enforceAspa: deferredEnforceAspa,
       }),
-    [drainedPops, prepends, enforceRpkiRov, enforceAspa]
+    [deferredDrainedPops, deferredPrepends, deferredEnforceRpkiRov, deferredEnforceAspa]
   );
 
   const activeContent =
@@ -95,7 +100,7 @@ export default function Tab04ConfigExport({
             role="tab"
             aria-selected={selected === "frr"}
             className={`artifact-tab ${selected === "frr" ? "artifact-tab-active" : ""}`}
-            onClick={() => setSelected("frr")}
+            onClick={() => startTransition(() => setSelected("frr"))}
           >
             FRRouting 10.x (bgpd.conf)
           </button>
@@ -104,7 +109,7 @@ export default function Tab04ConfigExport({
             role="tab"
             aria-selected={selected === "bird2"}
             className={`artifact-tab ${selected === "bird2" ? "artifact-tab-active" : ""}`}
-            onClick={() => setSelected("bird2")}
+            onClick={() => startTransition(() => setSelected("bird2"))}
           >
             BIRD 2.15 (bird.conf)
           </button>
@@ -113,7 +118,7 @@ export default function Tab04ConfigExport({
             role="tab"
             aria-selected={selected === "roa"}
             className={`artifact-tab ${selected === "roa" ? "artifact-tab-active" : ""}`}
-            onClick={() => setSelected("roa")}
+            onClick={() => startTransition(() => setSelected("roa"))}
           >
             RPKI ROA + ASPA (JSON)
           </button>
